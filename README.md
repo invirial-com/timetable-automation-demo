@@ -40,7 +40,7 @@ Sign in as one of the seeded managers (Alice, Bob, or Carol) — no password req
 - ✅ Phase 0 — Bootstrap: DB schema, LLM multi-provider layer, integration stubs
 - ✅ Phase 1 — Auth + Shell: login page, session guard, sidebar nav
 - ✅ Phase 2 — Teams CRUD: teams, categories, teammates management
-- 🔜 Phase 3 — Dashboard: teammate list with month picker and status badges
+- ✅ Phase 3 — Dashboard: teammate list, month picker, team filter, status badges
 - 🔜 Phase 4 — Report Screen: inline editing, category rebalancing, LLM distribution
 - 🔜 Phase 5 — Integrations: real Jira fetch, LLM distribute endpoint
 - 🔜 Phase 6 — Export: PDF download, Google Sheets stub

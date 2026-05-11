@@ -3,7 +3,7 @@
 ## Overview
 TimeTable is an internal web app that automates monthly timesheet reporting. Managers select teammates, pull real project hours from Jira, use LLM to distribute remaining hours across categories, review, and export as PDF or Google Sheets.
 
-**Status**: Phase 2 (Teams & Teammates CRUD) complete. Next: Phase 3 (Dashboard)
+**Status**: Phase 3 (Dashboard) complete. Next: Phase 4 (Report Screen)
 
 > **Next.js 16 note**: Route protection uses `proxy.ts` (not `middleware.ts` — that convention was deprecated in Next.js 16).
 
@@ -41,7 +41,8 @@ npm run dev
 - ✅ Phase 0: DB schema, LLM layer (Anthropic/OpenAI/Gemini), integration stubs (Jira/Sheets/Auth)
 - ✅ Phase 1: Login page, session-based auth guard, sidebar nav shell
 - ✅ Phase 2: Teams + categories CRUD, teammates CRUD (add/edit/deactivate/delete)
-- 🔜 Phase 3: Dashboard — teammate list with month picker and report status badges
+- ✅ Phase 3: Dashboard — teammate list, month picker, team filter, report status badges
+- 🔜 Phase 4: Report screen — inline editing, LLM distribution, category rebalancing
 
 ---
 
@@ -297,9 +298,13 @@ Don't implement these; they're explicitly v2+:
 - `components/teams/` — TeamList, CategorySection, TeammateSection, modals
 - `components/ui/modal.tsx`, `confirm-dialog.tsx` — reusable UI
 
-### Phase 3 (Dashboard)
-- `app/(app)/dashboard/page.tsx` — teammate list, month picker, status badges
-- `lib/db/queries/reports.ts` — report query functions
+### Phase 3 (Dashboard) ✅
+
+- `app/(app)/dashboard/page.tsx` — reads `?month=YYYY-MM`, fetches teammate+report data
+- `lib/db/queries/reports.ts` — `getDashboardRows(month)`, `getMonthlyHours(teammateId, month)`
+- `components/dashboard/month-picker.tsx` — prev/next navigation via URL query param
+- `components/dashboard/teammate-table.tsx` — team filter, status badges, View Report links
+- `app/(app)/reports/[teammateId]/[month]/page.tsx` — stub (Phase 4 target)
 
 ### Phase 4 (Report Screen)
 - `app/(app)/reports/[id]/[month]/page.tsx` — report editing
