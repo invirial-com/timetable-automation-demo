@@ -3,7 +3,7 @@
 ## Overview
 TimeTable is an internal web app that automates monthly timesheet reporting. Managers select teammates, pull real project hours from Jira, use LLM to distribute remaining hours across categories, review, and export as PDF or Google Sheets.
 
-**Status**: Phase B (previous-report inheritance) complete. Next: Phase C (Jira fetch wiring).
+**Status**: Phase C (Jira fetch flow) complete. Next: Phase D (LLM distribute wiring).
 
 > Re-plan v1 in progress (see `.claude/plans/we-have-specs-in-iridescent-harp.md`). Phases A–G replace the original Phase 5/6 plan to fully implement spec section 3 (Jira fetch + LLM distribute + auto-rebalance), section 6 (LLM details), section 7 (export), and section 8 (production auth/integrations).
 >
@@ -50,7 +50,7 @@ npm run dev
 
 - ✅ Phase A: Decimal-hours migration — `report_categories.hours`, `reports.total_hours`, `monthly_defaults.default_hours`, `teammate_monthly_hours.hours` migrated to `numeric(6,1)` with Drizzle `mode: 'number'`. UI inputs accept `step=0.1`.
 - ✅ Phase B: Previous-report inheritance — `createReport` now finds the teammate's most recent prior report (by YYYY-MM lexical order), copies non-Jira rows (preserving `isActive` and `source`, resetting `hours` to 0), drops `jira_project` rows, then adds team-default categories created since the prior report. First reports still seed from current team-defaults. Whole thing runs in a single `db.transaction`.
-- 🔜 Phase C: Wire Jira fetch (POST `/api/reports/[id]/jira`) + UI button
+- ✅ Phase C: Jira fetch flow — `POST /api/reports/[reportId]/jira` loads the report's teammate, calls `jiraClient.getWorklogs(email, month)` (mock or real per `MOCK_INTEGRATIONS`), rounds hours to one decimal, drops zero-hour projects, and atomically replaces all `source='jira_project'` rows for the report. Response: `{ jiraHours, gap, projects, overTotal }`. Editor has a "Fetch Jira hours" button + banner area that shows info/warn/error states (zero hours, over-total warning, project pull summary).
 - 🔜 Phase D: Wire LLM distribute (POST `/api/reports/[id]/distribute`) + Anthropic tool-use + auto/manual triggers
 - 🔜 Phase E: Auto-rebalance on edit, Jira override toggle, Save gating, warning banner
 - 🔜 Phase F: PDF export + Sheets export (mock-first)

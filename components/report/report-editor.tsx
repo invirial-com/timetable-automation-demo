@@ -47,6 +47,8 @@ export function ReportEditor({
   const [newCatName, setNewCatName] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveLabel, setSaveLabel] = useState<'Save' | 'Saved!' | 'Saving…'>('Save');
+  const [jiraLoading, setJiraLoading] = useState(false);
+  const [jiraMessage, setJiraMessage] = useState<{ kind: 'info' | 'warn' | 'error'; text: string } | null>(null);
   const router = useRouter();
 
   const activeSumRaw = categories.filter(c => c.isActive).reduce((sum, c) => sum + (c.hours || 0), 0);
@@ -80,6 +82,51 @@ export function ReportEditor({
     setCategories(prev => [...prev, cat]);
     setNewCatName('');
     setAddingCustom(false);
+  }
+
+  async function handleFetchJira() {
+    setJiraLoading(true);
+    setJiraMessage(null);
+    try {
+      const res = await fetch(`/api/reports/${reportId}/jira`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        setJiraMessage({ kind: 'error', text: data.error ?? 'Failed to fetch Jira hours' });
+        return;
+      }
+      const jiraRows: Category[] = data.projects.map((p: { id: string; name: string; hours: number; isActive: boolean; source: Source }) => ({
+        id: p.id,
+        name: p.name,
+        hours: Number(p.hours),
+        isActive: p.isActive,
+        source: 'jira_project' as const,
+      }));
+      // Replace any existing jira_project rows with the fresh ones
+      setCategories(prev => [...prev.filter(c => c.source !== 'jira_project'), ...jiraRows]);
+      if (data.jiraHours === 0) {
+        setJiraMessage({
+          kind: 'info',
+          text: `No Jira hours found for ${data.email ?? 'this teammate'}. Use "Generate distribution" to fill categories manually.`,
+        });
+      } else if (data.overTotal) {
+        setJiraMessage({
+          kind: 'warn',
+          text: `Jira shows ${data.jiraHours}h logged, monthly total is ${totalHours}h. Adjust monthly hours, override Jira values, or deactivate a Jira category to continue.`,
+        });
+      } else {
+        setJiraMessage({
+          kind: 'info',
+          text: `Pulled ${data.jiraHours}h from Jira across ${jiraRows.length} project${jiraRows.length === 1 ? '' : 's'}. Remaining ${data.gap}h needs distribution.`,
+        });
+      }
+    } catch (err) {
+      setJiraMessage({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Failed to fetch Jira hours',
+      });
+    } finally {
+      setJiraLoading(false);
+    }
   }
 
   function commitTotalEdit() {
@@ -153,6 +200,32 @@ export function ReportEditor({
         </div>
         <StatusBadge status={status} />
       </div>
+
+      {/* Action row */}
+      <div className="flex items-center gap-2 mb-4">
+        <button
+          onClick={handleFetchJira}
+          disabled={jiraLoading}
+          className="px-3 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+        >
+          {jiraLoading ? 'Fetching…' : 'Fetch Jira hours'}
+        </button>
+      </div>
+
+      {/* Jira message banner */}
+      {jiraMessage && (
+        <div
+          className={`mb-4 rounded-lg border px-4 py-3 text-sm ${
+            jiraMessage.kind === 'error'
+              ? 'border-red-200 bg-red-50 text-red-700'
+              : jiraMessage.kind === 'warn'
+              ? 'border-amber-200 bg-amber-50 text-amber-800'
+              : 'border-blue-200 bg-blue-50 text-blue-700'
+          }`}
+        >
+          {jiraMessage.text}
+        </div>
+      )}
 
       {/* Categories table */}
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden mb-4">

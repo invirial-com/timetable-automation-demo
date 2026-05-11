@@ -12,12 +12,12 @@ export const mockJiraClient = {
         {
           projectKey: 'COST',
           projectName: 'Cost Control',
-          hours: 80,
+          hours: 80.5,
         },
         {
           projectKey: 'INV',
           projectName: 'Investigation',
-          hours: 45,
+          hours: 44.3,
         },
       ];
     }
