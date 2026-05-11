@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { updateTeamate, setTeammateActive, softDeleteTeamate } from '@/lib/db/queries/teammates';
+import { updateTeammate, setTeammateActive, softDeleteTeammate } from '@/lib/db/queries/teammates';
 import { z } from 'zod';
 
 const updateTeammateSchema = z.object({
@@ -33,7 +33,7 @@ export async function PATCH(
     return NextResponse.json(teammate);
   }
 
-  const teammate = await updateTeamate(teammateId, rest);
+  const teammate = await updateTeammate(teammateId, rest);
   return NextResponse.json(teammate);
 }
 
@@ -45,6 +45,6 @@ export async function DELETE(
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { teammateId } = await params;
-  await softDeleteTeamate(teammateId);
+  await softDeleteTeammate(teammateId);
   return new NextResponse(null, { status: 204 });
 }

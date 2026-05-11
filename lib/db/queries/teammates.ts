@@ -16,12 +16,12 @@ interface UpdateTeammateData {
   teamId?: string;
 }
 
-export async function createTeamate(data: CreateTeammateData) {
+export async function createTeammate(data: CreateTeammateData) {
   const [teammate] = await db.insert(teammates).values(data).returning();
   return teammate;
 }
 
-export async function updateTeamate(id: string, data: UpdateTeammateData) {
+export async function updateTeammate(id: string, data: UpdateTeammateData) {
   const [teammate] = await db
     .update(teammates)
     .set({ ...data, updatedAt: new Date() })
@@ -39,7 +39,7 @@ export async function setTeammateActive(id: string, isActive: boolean) {
   return teammate;
 }
 
-export async function softDeleteTeamate(id: string) {
+export async function softDeleteTeammate(id: string) {
   await db
     .update(teammates)
     .set({ deletedAt: new Date(), isActive: false, updatedAt: new Date() })

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { createTeamate } from '@/lib/db/queries/teammates';
+import { createTeammate } from '@/lib/db/queries/teammates';
 import { z } from 'zod';
 
 const createTeammateSchema = z.object({
@@ -21,6 +21,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ teamId:
     return NextResponse.json({ error: 'Invalid input' }, { status: 400 });
   }
 
-  const teammate = await createTeamate({ ...parsed.data, teamId });
+  const teammate = await createTeammate({ ...parsed.data, teamId });
   return NextResponse.json(teammate, { status: 201 });
 }
