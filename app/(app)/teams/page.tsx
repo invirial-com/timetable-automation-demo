@@ -1,8 +1,12 @@
-export default function TeamsPage() {
+import { getTeams } from '@/lib/db/queries/teams';
+import { TeamList } from '@/components/teams/team-list';
+
+export default async function TeamsPage() {
+  const teams = await getTeams();
+
   return (
-    <div>
-      <h1 className="text-2xl font-bold text-gray-900">Teams</h1>
-      <p className="mt-1 text-sm text-gray-500">Team and category management will appear here.</p>
-    </div>
+    <TeamList
+      teams={teams.map(t => ({ ...t, teammateCount: Number(t.teammateCount) }))}
+    />
   );
 }
