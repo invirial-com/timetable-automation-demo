@@ -21,6 +21,68 @@ interface ReportEditorProps {
   initialCategories: Category[];
 }
 
+function roundOne(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+// Auto-rebalance non-Jira active categories so the active sum stays at totalHours.
+// editedId is the row the user just changed; its value is fixed. Jira rows are not
+// rebalanced — if a Jira row was the edit target (override on), it still anchors
+// the calculation as part of the "locked" side.
+function rebalance(
+  categories: Category[],
+  editedId: string,
+  totalHours: number
+): Category[] {
+  const edited = categories.find(c => c.id === editedId);
+  if (!edited) return categories;
+
+  const jiraActiveSum = categories
+    .filter(c => c.isActive && c.source === 'jira_project')
+    .reduce((s, c) => s + c.hours, 0);
+
+  // Balancing pool = active non-Jira rows other than the edited one.
+  const balancing = categories.filter(
+    c => c.isActive && c.source !== 'jira_project' && c.id !== editedId
+  );
+  if (balancing.length === 0) return categories;
+
+  // Target for the balancing pool: what remains after the locked side and the edited value.
+  // If edited is Jira (override on), jiraActiveSum already includes its new value.
+  let target =
+    edited.source === 'jira_project'
+      ? totalHours - jiraActiveSum
+      : totalHours - jiraActiveSum - edited.hours;
+  target = Math.max(0, roundOne(target));
+
+  const currentSum = balancing.reduce((s, c) => s + c.hours, 0);
+  const newValues: Map<string, number> = new Map();
+  if (currentSum > 0.05) {
+    balancing.forEach(c => newValues.set(c.id, roundOne((c.hours / currentSum) * target)));
+  } else {
+    const each = roundOne(target / balancing.length);
+    balancing.forEach(c => newValues.set(c.id, each));
+  }
+
+  // Correct rounding drift on the largest entry so the sum is exact.
+  const sumAfter = Array.from(newValues.values()).reduce((s, v) => s + v, 0);
+  const delta = roundOne(target - sumAfter);
+  if (Math.abs(delta) > 0.05) {
+    let largestId = balancing[0].id;
+    let largestHours = newValues.get(largestId) ?? 0;
+    for (const c of balancing) {
+      const h = newValues.get(c.id) ?? 0;
+      if (h > largestHours) {
+        largestHours = h;
+        largestId = c.id;
+      }
+    }
+    newValues.set(largestId, Math.max(0, roundOne(largestHours + delta)));
+  }
+
+  return categories.map(c => (newValues.has(c.id) ? { ...c, hours: newValues.get(c.id)! } : c));
+}
+
 function StatusBadge({ status }: { status: 'To Do' | 'Done' }) {
   return status === 'Done' ? (
     <span className="px-2.5 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 rounded-full">
@@ -53,27 +115,43 @@ export function ReportEditor({
   const [distLoading, setDistLoading] = useState(false);
   const [distMessage, setDistMessage] = useState<{ kind: 'info' | 'warn' | 'error'; text: string } | null>(null);
   const [confirmRerunOpen, setConfirmRerunOpen] = useState(false);
+  const [overriddenJira, setOverriddenJira] = useState<Set<string>>(new Set());
   const router = useRouter();
 
-  const hasJira = categories.some(c => c.source === 'jira_project');
-  const jiraHours = Math.round(
-    categories.filter(c => c.source === 'jira_project').reduce((s, c) => s + c.hours, 0) * 10
-  ) / 10;
+  const jiraActiveHours = roundOne(
+    categories.filter(c => c.source === 'jira_project' && c.isActive).reduce((s, c) => s + c.hours, 0)
+  );
   const hasDistributedNonJira = categories.some(c => c.source !== 'jira_project' && c.hours > 0);
   const hasActiveNonJira = categories.some(c => c.source !== 'jira_project' && c.isActive);
 
-  const activeSumRaw = categories.filter(c => c.isActive).reduce((sum, c) => sum + (c.hours || 0), 0);
-  const activeSum = Math.round(activeSumRaw * 10) / 10;
-  const remaining = Math.round((totalHours - activeSum) * 10) / 10;
+  const activeSum = roundOne(
+    categories.filter(c => c.isActive).reduce((sum, c) => sum + (c.hours || 0), 0)
+  );
+  const remaining = roundOne(totalHours - activeSum);
+  const balanced = Math.abs(remaining) <= 0.05;
+  const jiraOverTotal = jiraActiveHours > totalHours + 0.05;
+  const canSave = !saving && balanced && !jiraOverTotal;
 
   function setHours(id: string, raw: string) {
     const parsed = parseFloat(raw);
-    const hours = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed * 10) / 10) : 0;
-    setCategories(prev => prev.map(c => (c.id === id ? { ...c, hours } : c)));
+    const hours = Number.isFinite(parsed) ? Math.max(0, roundOne(parsed)) : 0;
+    setCategories(prev => {
+      const next = prev.map(c => (c.id === id ? { ...c, hours } : c));
+      return rebalance(next, id, totalHours);
+    });
   }
 
   function toggleActive(id: string) {
     setCategories(prev => prev.map(c => (c.id === id ? { ...c, isActive: !c.isActive } : c)));
+  }
+
+  function toggleJiraOverride(id: string) {
+    setOverriddenJira(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   async function handleDeleteCustom(id: string) {
@@ -188,24 +266,21 @@ export function ReportEditor({
     setSaving(true);
     setSaveLabel('Saving…');
 
-    const newStatus: 'To Do' | 'Done' = remaining === 0 ? 'Done' : 'To Do';
-
-    await Promise.all([
-      fetch(`/api/reports/${reportId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ totalHours, status: newStatus }),
+    // Write categories first so the server-side status recompute sees the latest sums.
+    await fetch(`/api/reports/${reportId}/categories`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        categories: categories.map(c => ({ id: c.id, hours: c.hours, isActive: c.isActive })),
       }),
-      fetch(`/api/reports/${reportId}/categories`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          categories: categories.map(c => ({ id: c.id, hours: c.hours, isActive: c.isActive })),
-        }),
-      }),
-    ]);
-
-    setStatus(newStatus);
+    });
+    const res = await fetch(`/api/reports/${reportId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ totalHours }),
+    });
+    const updated = await res.json();
+    setStatus(updated.status);
     setSaving(false);
     setSaveLabel('Saved!');
     setTimeout(() => setSaveLabel('Save'), 2000);
@@ -247,6 +322,14 @@ export function ReportEditor({
         <StatusBadge status={status} />
       </div>
 
+      {/* Persistent Jira-over-total warning */}
+      {jiraOverTotal && (
+        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Jira shows <strong>{jiraActiveHours}h</strong> logged, monthly total is <strong>{totalHours}h</strong>.
+          Adjust monthly hours, override Jira values, or deactivate a Jira category to continue. Save is disabled until totals balance.
+        </div>
+      )}
+
       {/* Action row */}
       <div className="flex items-center gap-2 mb-4">
         <button
@@ -267,7 +350,7 @@ export function ReportEditor({
         ) : (
           <button
             onClick={() => runDistribute()}
-            disabled={jiraLoading || distLoading || !hasActiveNonJira || jiraHours > totalHours}
+            disabled={jiraLoading || distLoading || !hasActiveNonJira || jiraOverTotal}
             className="px-3 py-1.5 text-xs font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 disabled:opacity-50 transition-colors"
           >
             {distLoading ? 'Distributing…' : 'Generate distribution'}
@@ -349,7 +432,7 @@ export function ReportEditor({
                   )}
                 </td>
                 <td className="px-5 py-3 text-right">
-                  {cat.source === 'jira_project' ? (
+                  {cat.source === 'jira_project' && !overriddenJira.has(cat.id) ? (
                     <span className="text-gray-500 font-mono">{cat.hours}</span>
                   ) : (
                     <input
@@ -386,6 +469,23 @@ export function ReportEditor({
                       aria-label="Remove"
                     >
                       ×
+                    </button>
+                  )}
+                  {cat.source === 'jira_project' && (
+                    <button
+                      onClick={() => toggleJiraOverride(cat.id)}
+                      className={`text-[10px] font-medium uppercase tracking-wide transition-colors ${
+                        overriddenJira.has(cat.id)
+                          ? 'text-amber-600 hover:text-amber-800'
+                          : 'text-gray-400 hover:text-gray-600'
+                      }`}
+                      title={
+                        overriddenJira.has(cat.id)
+                          ? 'Lock — restore Jira-reported value handling'
+                          : 'Override — manually edit this Jira value'
+                      }
+                    >
+                      {overriddenJira.has(cat.id) ? 'Lock' : 'Override'}
                     </button>
                   )}
                 </td>
@@ -448,8 +548,15 @@ export function ReportEditor({
 
         <button
           onClick={handleSave}
-          disabled={saving}
-          className="px-5 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+          disabled={!canSave}
+          title={
+            !balanced
+              ? `Sum must equal ${totalHours}h — currently ${activeSum}h`
+              : jiraOverTotal
+              ? 'Resolve Jira-over-total before saving'
+              : ''
+          }
+          className="px-5 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           {saveLabel}
         </button>
