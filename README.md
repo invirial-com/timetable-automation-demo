@@ -41,7 +41,8 @@ Sign in as one of the seeded managers (Alice, Bob, or Carol) — no password req
 - ✅ Phase 1 — Auth + Shell: login page, session guard, sidebar nav
 - ✅ Phase 2 — Teams CRUD: teams, categories, teammates management
 - ✅ Phase 3 — Dashboard: teammate list, month picker, team filter, status badges
-- 🔜 Phase 4 — Report Screen: inline editing, category rebalancing, LLM distribution
+- ✅ Phase 4 — Report Screen: start report, inline editing, active/inactive toggle, custom categories, auto-Done on save
+- 🔜 Phase 5 — Integrations: Jira fetch button, LLM distribution, re-run with overwrite confirmation
 - 🔜 Phase 5 — Integrations: real Jira fetch, LLM distribute endpoint
 - 🔜 Phase 6 — Export: PDF download, Google Sheets stub
 

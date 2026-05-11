@@ -3,7 +3,7 @@
 ## Overview
 TimeTable is an internal web app that automates monthly timesheet reporting. Managers select teammates, pull real project hours from Jira, use LLM to distribute remaining hours across categories, review, and export as PDF or Google Sheets.
 
-**Status**: Phase 3 (Dashboard) complete. Next: Phase 4 (Report Screen)
+**Status**: Phase 4 (Report Screen) complete. Next: Phase 5 (Integrations — Jira + LLM distribute)
 
 > **Next.js 16 note**: Route protection uses `proxy.ts` (not `middleware.ts` — that convention was deprecated in Next.js 16).
 
@@ -42,7 +42,8 @@ npm run dev
 - ✅ Phase 1: Login page, session-based auth guard, sidebar nav shell
 - ✅ Phase 2: Teams + categories CRUD, teammates CRUD (add/edit/deactivate/delete)
 - ✅ Phase 3: Dashboard — teammate list, month picker, team filter, report status badges
-- 🔜 Phase 4: Report screen — inline editing, LLM distribution, category rebalancing
+- ✅ Phase 4: Report screen — start report, inline hour editing, active/inactive toggle, custom categories, save → auto-Done
+- 🔜 Phase 5: Integrations — Jira fetch (mock→real), LLM distribute, re-run with confirmation
 
 ---
 
@@ -304,21 +305,29 @@ Don't implement these; they're explicitly v2+:
 - `lib/db/queries/reports.ts` — `getDashboardRows(month)`, `getMonthlyHours(teammateId, month)`
 - `components/dashboard/month-picker.tsx` — prev/next navigation via URL query param
 - `components/dashboard/teammate-table.tsx` — team filter, status badges, View Report links
-- `app/(app)/reports/[teammateId]/[month]/page.tsx` — stub (Phase 4 target)
+- `app/(app)/reports/[teammateId]/[month]/page.tsx` — report page (Phase 4 complete)
 
-### Phase 4 (Report Screen)
-- `app/(app)/reports/[id]/[month]/page.tsx` — report editing
-- `lib/db/queries/report-categories.ts` — category CRUD
+### Phase 4 (Report Screen) ✅
 
-### Phase 5 (Integrations)
-- `lib/integrations/jira/mock.ts` — mock Jira data
-- `lib/ai/providers/*.ts` — LLM implementations
-- `app/api/reports/[id]/distribute/route.ts` — LLM call endpoint
+- `app/(app)/reports/[teammateId]/[month]/page.tsx` — fetches teammate + report, shows editor or start button
+- `lib/db/queries/report-editor.ts` — `createReport`, `getReportWithCategories`, `updateReport`, `bulkUpdateCategories`, `addCustomCategory`, `deleteCustomCategory`
+- `components/report/start-report-button.tsx` — creates report on first visit (idempotent POST)
+- `components/report/report-editor.tsx` — inline hour inputs, active toggle, custom categories, save → auto-Done when sum matches total
+- `app/api/reports/` — POST create, PATCH update, PUT bulk categories, POST/DELETE custom category
+
+### Phase 5 (Integrations — next)
+
+- `lib/integrations/jira/mock.ts` — already stubbed; wire to "Fetch Jira" button on report screen
+- `app/api/reports/[reportId]/jira/route.ts` — POST fetch Jira hours → write jira_project categories
+- `app/api/reports/[reportId]/distribute/route.ts` — POST LLM distribute → fill non-Jira categories
+- `components/report/jira-section.tsx` — Fetch Jira button + locked Jira category rows
+- `components/report/distribute-section.tsx` — Distribute button + overwrite confirmation
 
 ### Phase 6 (Export)
+
 - `lib/export/pdf.tsx` — PDF renderer
-- `app/api/reports/[id]/export/pdf/route.ts` — PDF download
-- `app/api/reports/[id]/export/sheets/route.ts` — Sheets stub
+- `app/api/reports/[reportId]/export/pdf/route.ts` — PDF download
+- `app/api/reports/[reportId]/export/sheets/route.ts` — Sheets stub
 
 ---
 
