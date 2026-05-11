@@ -1,0 +1,244 @@
+﻿Timetable. Internal Tool Spec
+Status: Draft
+Audience: Dev team
+Owner: Pavel
+
+1. Overview
+Timetable is an internal web app that automates monthly timesheet reporting for the team. Today, each teammate manually fills in a timetable splitting their hours across categories like communication, education, and projects. Timetable shifts that work to a manager-driven flow: the manager picks a teammate, the system pulls real project hours from Jira, and an LLM distributes the remaining hours across the teammate's default categories. The manager reviews, adjusts, and exports the result as a PDF or Google Sheet.
+The tool removes repetitive manual work from the team while keeping the manager in control of the final numbers.
+2. Users & Access
+Single role: Manager. Only managers use the app. Teammates do not log in.
+
+Authentication. Google SSO restricted to the company's Google Workspace domain. Anyone with a valid company Google account and access to the deployed URL can use the tool. Within the manager role, all managers see the same global list of teammates and can generate reports for anyone.
+
+Access scope. Managers can:
+    • View and manage teams, teammates, and default categories
+    • Generate, edit, save, and export reports for any teammate
+    • View past reports for any month
+There is no separate admin role, no per-team manager scoping, and no read-only access tier in v1.
+3. Core Flow
+Dashboard (entry point). The manager lands on a list of all teammates for the current month, with a month picker for history and a team filter. Each row shows the teammate's name, team, and report status: To Do or Done. Status flips to Done once a report is generated, regardless of whether it was exported.
+
+Teams area. A separate section where the manager creates teams, assigns teammates to them, and manages the default category list per team. Categories support full CRUD. Teammates inherit their team's default categories when added.
+
+Monthly working hours. Set as a default number per month, applied to all teammates. Each teammate's monthly hours can be overridden individually for that month. This covers part-time, vacation, parental leave, and similar cases.
+
+Report generation flow. The manager clicks a teammate from the dashboard and opens their report screen for the active month:
+    1. The screen shows the teammate's category list (see Per-teammate categories below) with empty hour fields and the monthly working hours total.
+    2. The manager clicks Fetch Jira hours. The system pulls logged hours from Jira by email for the selected month.
+    3. For each Jira project with logged hours, a new category is added to this teammate's report, named after the project. Jira-derived hours are locked by default. A manual override toggle lets the manager correct obvious Jira mistakes.
+    4. If Jira returned hours, distribution runs automatically across the active non-Jira categories, filling the gap between Jira hours and total monthly hours. If Jira returned zero, the manager clicks Generate distribution to trigger it manually.
+    5. The total always equals the teammate's monthly working hours, with no rounding drift.
+
+Inline editing & rebalancing. The manager edits any category hour value inline. When a value changes, the system auto-rebalances the other non-Jira categories proportionally so the total stays at the monthly working hours. Jira categories stay locked unless the override toggle is on.
+
+Per-teammate categories. Category management happens on the report view, not on the teammate profile. The profile holds basic info only (name, email, team, active/inactive).
+When a report is opened, the category list is built from these sources:
+    • The previous report's category set for this teammate, with each category's active/inactive state preserved
+    • Any new team-default categories added since the last report. New team defaults appear as active by default. The manager decides per teammate whether to deactivate them.
+    • Jira-derived categories from this month's Jira fetch (active for the current report)
+For the teammate's first report, the category list starts from the current team-default categories, all active.
+
+In the report view, the manager can:
+    • Toggle any category active/inactive for this teammate. Inactive categories don't appear in the distribution and don't carry forward as active in future reports.
+    • Add a custom category specific to this teammate. Custom categories save on the report and carry forward to the next report's category list.
+    • Re-run distribution via a manual button after changing the category set. Distribution does not auto-trigger on category changes.
+Category changes apply to future reports only. Existing Done reports are not modified.
+
+Save & export. Save and Export are separate actions. Save persists the current state of the report. Export generates a PDF or pushes to Google Sheets (see Section 7). A report can be saved without being exported.
+
+Validation for Done status. A report can only reach Done status when the sum of all category hours equals the teammate's monthly working hours exactly. If totals don't match, for example when Jira hours exceed monthly hours and the manager hasn't resolved it yet, the report stays in To Do and the Save button is disabled until the totals balance.
+
+Re-generation. If a report already exists for that teammate and month, regenerating overwrites it. The manager sees a confirmation prompt before the overwrite.
+4. Data Model
+Team
+    • id
+    • name (e.g., Design, Development, QA. Represents both the team and the role.)
+
+TeamCategory. Default categories per team, managed via CRUD.
+    • id
+    • team_id
+    • name (e.g., Communication, Education, Investigation)
+Edits to team categories apply to new To Do reports only. Done reports keep their original category set.
+
+Teammate
+    • id
+    • first_name
+    • last_name
+    • email (used for Jira matching)
+    • team_id (one team per teammate)
+    • is_active (inactive teammates stay in the system for historical reports but don't appear in new month dashboards)
+
+MonthlyDefault. Global working hours per month.
+    • id
+    • month (YYYY-MM)
+    • default_hours
+
+TeammateMonthlyHours. Per-teammate override.
+    • id
+    • teammate_id
+    • month (YYYY-MM)
+    • hours (overrides the monthly default for this teammate)
+
+Report. One per teammate per month.
+    • id
+    • teammate_id
+    • month (YYYY-MM)
+    • total_hours (resolved working hours for this teammate this month)
+    • status (To Do / Done)
+    • created_at
+    • updated_at
+    • Snapshot fields: teammate_name, team_name, captured at generation time so renames or deletions don't break historical reports
+Regenerating a report overwrites the existing record for that teammate and month.
+
+ReportCategory. Categories on a report, with their final distributed hours.
+    • id
+    • report_id
+    • name (category name, snapshotted)
+    • hours (zero if inactive)
+    • is_active (active categories appear in the distribution and on the export. Inactive ones stay on the record for reactivation and inheritance.)
+    • source (team_default / custom / jira_project. Drives the locked/editable behavior in the UI.)
+    • team_category_id (nullable. Links to the originating TeamCategory for team_default rows, used to detect new team defaults that need to be added to the next report.)
+Only the final distributed hours are stored. Raw Jira pulls and intermediate LLM output are not persisted.
+When a new report is created for a teammate, the system copies the category set from the previous report (preserving active/inactive state, dropping Jira-derived rows so the next Jira fetch can repopulate them). It then adds any team-default categories created since the previous report, with is_active = true.
+
+Soft delete. Teams, team categories, and teammates use soft delete. Past reports keep their snapshotted names so history stays intact when something is renamed or removed.
+5. Jira Integration
+Source. Jira Cloud (atlassian.net).
+
+Auth. Recommended approach: Atlassian API token tied to a dedicated service account with read access to all relevant Jira projects. Credentials stored as environment variables. Final auth approach is for the dev team to confirm.
+
+What we pull. For a given teammate email and report month, pull all worklog entries where the work date falls within that calendar month, not the date the worklog was created. This means hours logged retroactively still count toward the correct month.
+
+Aggregation. Group worklogs by Jira project. Each project with non-zero logged hours becomes one category on the report, named with the project key (e.g., COST, INV). All Jira projects are pulled, with no allowlist. If the team uses internal admin-only projects that shouldn't appear in reports, the manager removes them via the inline edit step.
+
+Time unit. Jira returns worklog time in seconds. Convert to hours with one decimal place (e.g., 7.5h, 12.3h).
+
+Caching. Cache strategy is for the dev team to decide.
+
+Edge cases:
+    • Email not found in Jira. Show an error message on the report screen. The manager proceeds with manual distribution via the Generate distribution button. The report still works, just without Jira-pulled categories.
+    • Jira hours exceed monthly working hours. Show a clear warning ("Jira shows 170h logged, monthly total is 160h"). The manager decides how to resolve it: edit the monthly hours up, override individual Jira category values, or accept and adjust. Save stays disabled until total matches monthly hours.
+    • Jira returns zero hours. Treated the same as "email not found". The manager uses Generate distribution to fill the active non-Jira categories.
+6. LLM Distribution Logic
+Model. Claude API (Sonnet 4.5 recommended; the dev team can adjust based on cost and quality testing).
+
+When it runs.
+    • Automatically after Fetch Jira hours completes with non-zero results
+    • Manually via the Generate distribution button when Jira returns zero or the email isn't found
+    • Manually via the Re-run distribution button after the manager changes the category set on an existing report (activates/deactivates a category, adds a custom one)
+
+What the LLM receives. A prompt with:
+    • The list of active non-Jira categories for this teammate (team defaults that are active, plus active custom categories)
+    • The list of Jira project categories already on the report, with their hours
+    • The total monthly working hours
+    • The gap to fill (monthly hours minus Jira hours)
+Inactive categories receive zero hours and aren't sent to the LLM.
+The LLM sees the Jira categories and their hour values so it can reason about how the rest of the time was likely spent. It does not modify Jira category values. Those are locked.
+
+Distribution rules the prompt enforces:
+    • Distribute the gap across active non-Jira categories using general judgment about realistic ratios for an agency context. Specific ranges are not hardcoded. The LLM applies its own judgment.
+    • Categories can land at zero. Not every category must receive hours.
+    • Output values are decimal, one decimal place (matching Jira's precision).
+    • The sum of distributed hours plus Jira hours must equal the monthly working hours exactly.
+
+Reproducibility. Same inputs produce the same output. The Claude API call uses temperature 0 (or equivalent deterministic settings) so two generations for the same teammate and month with unchanged Jira data return identical distributions.
+
+Total correction. If the LLM's output is off by a small amount due to rounding (e.g., sums to 159.7h instead of 160h), auto-correct by adjusting the largest non-Jira category by the delta. Jira-derived categories are never touched by this correction.
+
+Failure mode. If the Claude API call fails (timeout, error, malformed response), show an error message on the report screen with a Retry button. No partial distribution is saved.
+Output format. The LLM returns structured JSON with category names and hour values. The dev team defines the exact schema and prompt during implementation.
+
+7. Export
+Export is triggered manually from the report screen via two buttons: Export to PDF and Export to Google Sheets. Reports can be exported at any time after generation, including months later.
+PDF
+
+A one-page document containing:
+    • Header: teammate name, team, month, total hours
+    • Body: table of categories with hours, in the order they appear on the report screen (Jira categories and team-default categories together)
+    • Footer: generation date
+
+Filename convention: Timetable_FirstName-LastName_2026-05.pdf
+The PDF is generated server-side and downloaded directly by the manager's browser. No persistence. Re-exporting regenerates the file from the stored report data.
+Google Sheets
+
+On click, the manager is prompted to authorize their Google account if not already authorized for this session. The system then:
+
+    1. Creates a fresh Google Sheet with the same content as the PDF (header info, category table)
+    2. Saves it to a configured Google Drive folder (folder ID set as an environment variable)
+    3. Sets sharing to private. The manager who authorized the export is the only one with access.
+    4. Returns the Sheet URL to the manager, opened in a new tab
+
+Each export creates a new Sheet. No appending to an existing master Sheet.
+Auth
+
+Google authorization uses OAuth at export time. The manager grants Drive and Sheets scopes from their own Google account. Tokens are scoped to the session.
+Bulk export
+
+Out of scope. Exports run one teammate at a time.
+8. Stack & Infrastructure
+Recommended stack, optimized for AI-driven development with Claude Code and Vercel hosting.
+Frontend
+    • Next.js 15 (App Router) with TypeScript
+    • Tailwind CSS with shadcn/ui for components
+    • React Hook Form with Zod for form validation (monthly hours, category edits)
+Backend
+    • Next.js API routes, single deployment, no separate backend service
+    • Server Actions for mutations where they fit naturally
+Database
+    • Vercel Postgres (or Supabase Postgres if Supabase auth is preferred)
+    • Drizzle ORM for type-safe queries. Pairs well with Claude Code's code generation.
+Auth
+    • NextAuth (Auth.js) with Google SSO restricted to the company's Google Workspace domain
+    • Single manager role. No role-based permissions logic needed beyond the domain restriction.
+Integrations
+    • Jira Cloud REST API v3. Service account with API token, credentials in environment variables.
+    • Anthropic Claude API for hour distribution
+    • Google Sheets API and Google Drive API. OAuth flow for the Sheets export.
+    • PDF generation via @react-pdf/renderer for server-side PDF creation. Lighter than Puppeteer and runs on Vercel without configuration.
+Hosting
+    • Vercel for the app and Postgres
+    • Vercel KV (Redis) optional, if Jira response caching is added later
+Environment variables (initial set)
+    • DATABASE_URL
+    • NEXTAUTH_SECRET, NEXTAUTH_URL
+    • GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (for SSO and Sheets OAuth)
+    • GOOGLE_DRIVE_EXPORT_FOLDER_ID
+    • JIRA_BASE_URL, JIRA_SERVICE_EMAIL, JIRA_API_TOKEN
+    • ANTHROPIC_API_KEY
+    • ALLOWED_GOOGLE_DOMAIN (e.g., intensssity.com)
+Development approach
+    • Build with Claude Code as the primary development tool
+    • Repository on GitHub, connected to Vercel for preview deploys per branch
+    • Database migrations via Drizzle Kit, run automatically on deploy
+Why this stack
+One ecosystem (Vercel, Postgres, Next.js, TypeScript) keeps deployment, environment, and data layer simple. Claude Code generates well against Next.js with TypeScript and Drizzle. shadcn/ui gives polished components without design overhead. The whole app fits in a single repo and a single Vercel project.
+9. Out of Scope
+Items not in v1. Listed so the dev team doesn't drift and so future feature requests have a clear baseline.
+
+Access & roles
+    • Multiple teams per teammate
+    • Teammate self-access. Managers only.
+    • Approval workflows. Reports become Done the moment they're generated, with no sign-off step.
+    • Audit logs
+
+UI & platform
+    • Mobile and tablet. Desktop only for v1.
+    • Multi-language. English only.
+    • Custom report templates. The PDF and Sheet layouts are the same for every teammate.
+
+Reports & analytics
+    • Bulk export. One teammate at a time.
+    • Aggregate views. No team capacity charts, category trends, or year-over-year comparisons.
+    • Full database export or external API access
+    • Persisting raw Jira pulls or intermediate LLM output. Only final distributed hours are stored.
+
+Distribution
+    • Per-category hour ranges configurable in the UI. The LLM uses general judgment based on the prompt.
+    • Manual category-level distribution rules per teammate
+
+Notifications
+    • Email or Slack alerts for due, generated, or stale reports
+
+Time zone
+    • Single time zone: Europe/Kyiv. Month boundaries (e.g., the start and end of May 2026 used for Jira pulls) are calculated in Kyiv time. No multi-timezone support.

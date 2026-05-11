@@ -1,1 +1,360 @@
-@AGENTS.md
+# TimeTable — Project Guide for Claude Code
+
+## Overview
+TimeTable is an internal web app that automates monthly timesheet reporting. Managers select teammates, pull real project hours from Jira, use LLM to distribute remaining hours across categories, review, and export as PDF or Google Sheets.
+
+**Status**: Phase 0 Bootstrap complete. Next: Phase 1 (Auth + Shell)
+
+---
+
+## Quick Start
+
+### Prerequisites
+- Docker & Docker Compose
+- Node.js 18+ (tested with v24)
+- Postgres running locally (via Docker)
+
+### Setup
+```bash
+# Start Postgres
+docker compose up -d
+
+# Install dependencies (if not done)
+npm install
+
+# Load env vars and run migrations
+set -a && source .env.local && set +a
+npx drizzle-kit migrate
+
+# Seed sample data
+npx tsx scripts/seed.ts
+
+# Start dev server
+npm run dev
+# Open http://localhost:3000
+```
+
+### Current State
+- Database tables created and seeded
+- Next.js project scaffolded
+- Auth mocked with credentials provider (login form coming Phase 1)
+- All integrations stubbed (Jira, Sheets, Google auth)
+- Multi-provider LLM layer ready for tuning
+
+---
+
+## Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Framework | Next.js 15 (App Router) + TypeScript |
+| Styling | Tailwind CSS + shadcn/ui |
+| Forms | React Hook Form + Zod |
+| Database | Postgres (Docker locally, Vercel in prod) |
+| ORM | Drizzle ORM |
+| Auth | NextAuth v5 (credentials in local, Google SSO in prod) |
+| LLM | Multi-provider: Anthropic / OpenAI / Gemini |
+| PDF | @react-pdf/renderer (server-side) |
+
+---
+
+## Project Structure
+
+```
+app/                          # Next.js App Router pages
+├── (auth)/
+│   └── login/page.tsx        # Mock login (manager select form)
+├── (app)/                    # Protected routes
+│   ├── layout.tsx
+│   ├── dashboard/page.tsx    # Main list view
+│   ├── teams/                # CRUD pages
+│   └── reports/[id]/page.tsx # Report screen
+└── api/                      # API routes
+
+lib/
+├── db/
+│   ├── schema.ts             # Drizzle schema
+│   ├── index.ts              # DB client
+│   └── queries/              # Query functions per entity
+├── integrations/
+│   ├── jira/                 # Mock + real clients
+│   ├── sheets/
+│   └── auth/
+├── ai/                       # LLM distribution layer
+│   ├── types.ts
+│   ├── providers/            # Anthropic, OpenAI, Gemini
+│   ├── prompts.ts
+│   ├── distribute.ts
+│   └── index.ts
+└── export/pdf.tsx            # PDF renderer component
+
+components/                   # React components
+types/index.ts                # Shared TypeScript types
+hooks/                        # Client-side hooks
+```
+
+---
+
+## Environment Variables
+
+### Required for Local Dev
+```
+DATABASE_URL                  # Postgres connection
+NEXTAUTH_SECRET               # NextAuth session key
+NEXTAUTH_URL                  # Auth callback URL
+LLM_PROVIDER                  # anthropic | openai | gemini
+ANTHROPIC_API_KEY            # If using Anthropic
+OPENAI_API_KEY               # If using OpenAI
+GEMINI_API_KEY               # If using Gemini
+MOCK_INTEGRATIONS            # true = use mocks, false = real APIs
+```
+
+### Optional (real integrations later)
+```
+GOOGLE_CLIENT_ID              # For Google SSO
+GOOGLE_CLIENT_SECRET
+GOOGLE_WORKSPACE_DOMAIN       # Company domain (e.g., company.com)
+GOOGLE_DRIVE_EXPORT_FOLDER_ID # For Sheets export
+JIRA_BASE_URL                 # For Jira fetch
+JIRA_SERVICE_EMAIL
+JIRA_API_TOKEN
+```
+
+**See `.env.local.example` for full list.**
+
+---
+
+## Database Schema
+
+**Tables** (all columns with timestamps):
+- `teams` — name, deletedAt
+- `team_categories` — teamId, name, deletedAt
+- `teammates` — firstName, lastName, email, teamId, isActive, roles (JSONB), deletedAt
+- `monthly_defaults` — month (YYYY-MM), defaultHours
+- `teammate_monthly_hours` — teammateId, month, hours
+- `reports` — teammateId, month, totalHours, status, snapshots (teammateName, teamName), metadata (JSONB)
+- `report_categories` — reportId, name, hours, isActive, source (enum), teamCategoryId
+
+**Extensibility**: `reports.metadata` and `teammates.roles` JSONB columns reserved for v2+ features (approvals, audit, multi-role) without schema changes.
+
+Run `npx drizzle-kit studio` to browse the schema visually.
+
+---
+
+## Integration Switching
+
+All integrations (Jira, Sheets, Auth) are abstracted behind `lib/integrations/`. Use `MOCK_INTEGRATIONS=true` to toggle:
+
+```env
+MOCK_INTEGRATIONS=true       # Use all mocks (development)
+MOCK_INTEGRATIONS=false      # Use real APIs (production)
+```
+
+Each integration (e.g., `lib/integrations/jira/index.ts`) exports the active client:
+```ts
+export const jiraClient = process.env.MOCK_INTEGRATIONS === 'true'
+  ? mockJiraClient
+  : realJiraClient;
+```
+
+Swapping to real APIs: Implement `client.ts` and update the selector in `index.ts`. No routing changes needed.
+
+---
+
+## LLM Provider Switching
+
+Switch LLM providers with a single env var:
+```env
+LLM_PROVIDER=anthropic        # Default
+LLM_PROVIDER=openai           # ChatGPT
+LLM_PROVIDER=gemini           # Google Gemini
+```
+
+All providers use the **same prompt** and **same output schema**. Implementation is in `lib/ai/providers/`. Each provider handles its SDK-specific details (tool use vs. JSON mode, etc.).
+
+**How it works**: `lib/ai/index.ts` imports the active provider and exports a `distribute()` function. The caller doesn't care which provider is behind the scenes.
+
+---
+
+## Authentication Flow
+
+### Local (v1 — now)
+1. User lands on `/login` (unprotected route)
+2. Form shows list of seeded managers (no password)
+3. Select manager → session created
+4. Redirected to `/dashboard` (protected)
+5. `middleware.ts` guards `(app)/*` routes
+
+### Production (v2 — coming)
+- Swap `lib/auth.ts` to use NextAuth Google provider
+- Session shape stays the same: `{ user: { id, name, email, role } }`
+- No route/guard logic changes needed
+
+---
+
+## Code Conventions
+
+### Database Access
+- Query functions live in `lib/db/queries/*.ts` (one per entity)
+- Routes import query functions, never execute raw SQL
+- Drizzle's type inference handles type safety
+
+### API Routes
+- Mutations (POST/PATCH) validate input with Zod
+- Return JSON + HTTP status code
+- Errors: return `{ error: string, code: string }`
+
+### Components
+- Client components: `'use client'` at top
+- Server components: no directive (default)
+- Form validation: React Hook Form + Zod
+
+### Types
+- Domain types (Team, Report, etc.) in `types/index.ts` derived from Drizzle schema
+- Don't duplicate schema types in TypeScript
+
+---
+
+## Development Workflow
+
+### Start Dev Server
+```bash
+npm run dev
+```
+Open http://localhost:3000/login
+
+### Database Migrations
+```bash
+# Generate migration from schema changes
+npx drizzle-kit generate
+
+# Apply migrations
+npx drizzle-kit migrate
+
+# View schema in browser
+npx drizzle-kit studio
+```
+
+### Seed Data
+```bash
+set -a && source .env.local && set +a
+npx tsx scripts/seed.ts
+```
+
+### Run Tests (coming Phase 2+)
+```bash
+npm test
+```
+
+---
+
+## Out of Scope — v1
+
+Don't implement these; they're explicitly v2+:
+- Multiple teams per teammate
+- Teammate self-access (managers only, always)
+- Approval workflows (auto-Done after generation)
+- Audit logs
+- Bulk export (one teammate at a time)
+- Aggregate analytics / reporting
+- Mobile/tablet (desktop only)
+- Multi-language (English only)
+- Custom report templates (fixed PDF/Sheets layout)
+- Per-category hour ranges in UI
+- Notifications / Slack / email alerts
+- Multi-timezone (Europe/Kyiv only)
+
+---
+
+## Key Files for Implementation
+
+### Phase 1 (Auth + Shell)
+- `lib/auth.ts` — NextAuth config with mock credentials provider
+- `app/(auth)/login/page.tsx` — manager select form
+- `app/(app)/layout.tsx` — auth guard + nav shell
+- `middleware.ts` — route protection
+
+### Phase 2 (Teams CRUD)
+- `app/(app)/teams/page.tsx` — team list
+- `app/(app)/teams/[teamId]/page.tsx` — team detail, categories CRUD
+- `lib/db/queries/teams.ts` — team query functions
+
+### Phase 3 (Dashboard)
+- `app/(app)/dashboard/page.tsx` — teammate list, month picker, status badges
+- `lib/db/queries/reports.ts` — report query functions
+
+### Phase 4 (Report Screen)
+- `app/(app)/reports/[id]/[month]/page.tsx` — report editing
+- `lib/db/queries/report-categories.ts` — category CRUD
+
+### Phase 5 (Integrations)
+- `lib/integrations/jira/mock.ts` — mock Jira data
+- `lib/ai/providers/*.ts` — LLM implementations
+- `app/api/reports/[id]/distribute/route.ts` — LLM call endpoint
+
+### Phase 6 (Export)
+- `lib/export/pdf.tsx` — PDF renderer
+- `app/api/reports/[id]/export/pdf/route.ts` — PDF download
+- `app/api/reports/[id]/export/sheets/route.ts` — Sheets stub
+
+---
+
+## Debugging
+
+### Database
+```bash
+# View live schema & data
+npx drizzle-kit studio
+
+# Check Postgres logs
+docker compose logs postgres
+```
+
+### NextAuth
+- Session visible in browser DevTools → Application → Cookies (`next-auth`)
+- Errors logged to terminal during `npm run dev`
+
+### LLM Distribution
+- Mock response in `lib/ai/distribute.ts` with `if (process.env.NODE_ENV === 'development')`
+- Check `ANTHROPIC_API_KEY` env var is set
+- API errors returned to client; check browser Network tab
+
+---
+
+## Common Tasks
+
+### Add a New Team Category
+1. UI: `app/(app)/teams/[teamId]/page.tsx` — add form field
+2. API: Create POST endpoint or use Server Action
+3. Query: Add to `lib/db/queries/teams.ts`
+
+### Change LLM Prompt
+Edit `lib/ai/prompts.ts`. All providers use the same prompt.
+
+### Add New Report Field
+1. Update `lib/db/schema.ts`
+2. Run `npx drizzle-kit generate && npx drizzle-kit migrate`
+3. Update type in `types/index.ts` if needed
+
+### Test Jira Mock Data
+Edit `lib/integrations/jira/mock.ts` to return different worklog values. Restart dev server.
+
+---
+
+## Resources
+
+- **Spec**: `/specs/timetable-spec-v1.docx` (original product spec)
+- **Plan**: `.claude/plans/giggly-hatching-haven.md` (architecture & phases)
+- **Schema Docs**: `npx drizzle-kit studio`
+- **NextAuth Docs**: https://authjs.dev
+- **Drizzle Docs**: https://orm.drizzle.team
+
+---
+
+## Known Limitations (v1)
+
+- Mock auth doesn't persist across sessions (local only)
+- Mock Jira returns static fixture data (configurable in code)
+- No rate limiting on API endpoints
+- PDF export is synchronous (no queue)
+- Sheets export is stubbed (returns mock URL)
