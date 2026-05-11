@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
 type Source = 'team_default' | 'custom' | 'jira_project';
 
@@ -49,7 +50,17 @@ export function ReportEditor({
   const [saveLabel, setSaveLabel] = useState<'Save' | 'Saved!' | 'Saving…'>('Save');
   const [jiraLoading, setJiraLoading] = useState(false);
   const [jiraMessage, setJiraMessage] = useState<{ kind: 'info' | 'warn' | 'error'; text: string } | null>(null);
+  const [distLoading, setDistLoading] = useState(false);
+  const [distMessage, setDistMessage] = useState<{ kind: 'info' | 'warn' | 'error'; text: string } | null>(null);
+  const [confirmRerunOpen, setConfirmRerunOpen] = useState(false);
   const router = useRouter();
+
+  const hasJira = categories.some(c => c.source === 'jira_project');
+  const jiraHours = Math.round(
+    categories.filter(c => c.source === 'jira_project').reduce((s, c) => s + c.hours, 0) * 10
+  ) / 10;
+  const hasDistributedNonJira = categories.some(c => c.source !== 'jira_project' && c.hours > 0);
+  const hasActiveNonJira = categories.some(c => c.source !== 'jira_project' && c.isActive);
 
   const activeSumRaw = categories.filter(c => c.isActive).reduce((sum, c) => sum + (c.hours || 0), 0);
   const activeSum = Math.round(activeSumRaw * 10) / 10;
@@ -87,6 +98,7 @@ export function ReportEditor({
   async function handleFetchJira() {
     setJiraLoading(true);
     setJiraMessage(null);
+    setDistMessage(null);
     try {
       const res = await fetch(`/api/reports/${reportId}/jira`, { method: 'POST' });
       const data = await res.json();
@@ -101,12 +113,12 @@ export function ReportEditor({
         isActive: p.isActive,
         source: 'jira_project' as const,
       }));
-      // Replace any existing jira_project rows with the fresh ones
       setCategories(prev => [...prev.filter(c => c.source !== 'jira_project'), ...jiraRows]);
+
       if (data.jiraHours === 0) {
         setJiraMessage({
           kind: 'info',
-          text: `No Jira hours found for ${data.email ?? 'this teammate'}. Use "Generate distribution" to fill categories manually.`,
+          text: 'No Jira hours found for this teammate/month. Use "Generate distribution" to fill categories manually.',
         });
       } else if (data.overTotal) {
         setJiraMessage({
@@ -116,8 +128,10 @@ export function ReportEditor({
       } else {
         setJiraMessage({
           kind: 'info',
-          text: `Pulled ${data.jiraHours}h from Jira across ${jiraRows.length} project${jiraRows.length === 1 ? '' : 's'}. Remaining ${data.gap}h needs distribution.`,
+          text: `Pulled ${data.jiraHours}h from Jira across ${jiraRows.length} project${jiraRows.length === 1 ? '' : 's'}. Distributing the remaining ${data.gap}h…`,
         });
+        // Spec section 3: distribution auto-runs after Jira if Jira returned non-zero
+        await runDistribute({ silent: true });
       }
     } catch (err) {
       setJiraMessage({
@@ -126,6 +140,38 @@ export function ReportEditor({
       });
     } finally {
       setJiraLoading(false);
+    }
+  }
+
+  async function runDistribute({ silent = false } = {}) {
+    setDistLoading(true);
+    if (!silent) setDistMessage(null);
+    try {
+      const res = await fetch(`/api/reports/${reportId}/distribute`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        setDistMessage({ kind: 'error', text: data.error ?? 'Distribution failed' });
+        return;
+      }
+      const updated: Category[] = data.categories.map((c: { id: string; name: string; hours: number; isActive: boolean; source: Source }) => ({
+        id: c.id,
+        name: c.name,
+        hours: Number(c.hours),
+        isActive: c.isActive,
+        source: c.source,
+      }));
+      setCategories(updated);
+      setDistMessage({
+        kind: 'info',
+        text: `Distributed ${data.gapHours}h across ${updated.filter(c => c.source !== 'jira_project' && c.isActive).length} active categories.`,
+      });
+    } catch (err) {
+      setDistMessage({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Distribution failed',
+      });
+    } finally {
+      setDistLoading(false);
     }
   }
 
@@ -205,17 +251,34 @@ export function ReportEditor({
       <div className="flex items-center gap-2 mb-4">
         <button
           onClick={handleFetchJira}
-          disabled={jiraLoading}
+          disabled={jiraLoading || distLoading}
           className="px-3 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
         >
           {jiraLoading ? 'Fetching…' : 'Fetch Jira hours'}
         </button>
+        {hasDistributedNonJira ? (
+          <button
+            onClick={() => setConfirmRerunOpen(true)}
+            disabled={jiraLoading || distLoading || !hasActiveNonJira}
+            className="px-3 py-1.5 text-xs font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 disabled:opacity-50 transition-colors"
+          >
+            {distLoading ? 'Distributing…' : 'Re-run distribution'}
+          </button>
+        ) : (
+          <button
+            onClick={() => runDistribute()}
+            disabled={jiraLoading || distLoading || !hasActiveNonJira || jiraHours > totalHours}
+            className="px-3 py-1.5 text-xs font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 disabled:opacity-50 transition-colors"
+          >
+            {distLoading ? 'Distributing…' : 'Generate distribution'}
+          </button>
+        )}
       </div>
 
       {/* Jira message banner */}
       {jiraMessage && (
         <div
-          className={`mb-4 rounded-lg border px-4 py-3 text-sm ${
+          className={`mb-3 rounded-lg border px-4 py-3 text-sm ${
             jiraMessage.kind === 'error'
               ? 'border-red-200 bg-red-50 text-red-700'
               : jiraMessage.kind === 'warn'
@@ -226,6 +289,39 @@ export function ReportEditor({
           {jiraMessage.text}
         </div>
       )}
+
+      {/* Distribution message banner */}
+      {distMessage && (
+        <div
+          className={`mb-4 rounded-lg border px-4 py-3 text-sm ${
+            distMessage.kind === 'error'
+              ? 'border-red-200 bg-red-50 text-red-700'
+              : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <span>{distMessage.text}</span>
+            {distMessage.kind === 'error' && (
+              <button
+                onClick={() => runDistribute()}
+                disabled={distLoading}
+                className="text-xs font-medium text-red-700 underline hover:text-red-900 disabled:opacity-50"
+              >
+                Retry
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirmRerunOpen}
+        title="Re-run distribution?"
+        message="This will overwrite the current hours for non-Jira categories. Jira-derived hours are not affected."
+        confirmLabel="Re-run"
+        onConfirm={() => { setConfirmRerunOpen(false); runDistribute(); }}
+        onCancel={() => setConfirmRerunOpen(false)}
+      />
 
       {/* Categories table */}
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden mb-4">
