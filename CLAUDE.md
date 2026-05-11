@@ -77,9 +77,9 @@ npm run dev
 
 ```
 app/                          # Next.js App Router pages
-├── (auth)/
+├── (public)/                 # Unauthenticated routes (route group — parens stripped from URL)
 │   └── login/page.tsx        # Mock login (manager select form)
-├── (app)/                    # Protected routes (guarded by proxy.ts)
+├── (protected)/              # Authenticated routes (guarded by proxy.ts)
 │   ├── layout.tsx            # Auth guard + sidebar nav
 │   ├── dashboard/page.tsx    # Teammate list + month picker (Phase 3)
 │   ├── teams/
@@ -298,29 +298,29 @@ Don't implement these; they're explicitly v2+:
 ### Phase 1 (Auth + Shell) ✅
 
 - `lib/auth.ts` — NextAuth config with mock credentials provider
-- `app/(auth)/login/page.tsx` — manager select form
-- `app/(app)/layout.tsx` — auth guard + nav shell
+- `app/(public)/login/page.tsx` — manager select form
+- `app/(protected)/layout.tsx` — auth guard + nav shell
 - `proxy.ts` — route protection (Next.js 16)
 
 ### Phase 2 (Teams CRUD) ✅
 
-- `app/(app)/teams/page.tsx` — team list (create/edit/delete)
-- `app/(app)/teams/[teamId]/page.tsx` — team detail: categories + teammates CRUD
+- `app/(protected)/teams/page.tsx` — team list (create/edit/delete)
+- `app/(protected)/teams/[teamId]/page.tsx` — team detail: categories + teammates CRUD
 - `lib/db/queries/teams.ts`, `categories.ts`, `teammates.ts` — query functions
 - `components/teams/` — TeamList, CategorySection, TeammateSection, modals
 - `components/ui/modal.tsx`, `confirm-dialog.tsx` — reusable UI
 
 ### Phase 3 (Dashboard) ✅
 
-- `app/(app)/dashboard/page.tsx` — reads `?month=YYYY-MM`, fetches teammate+report data
+- `app/(protected)/dashboard/page.tsx` — reads `?month=YYYY-MM`, fetches teammate+report data
 - `lib/db/queries/reports.ts` — `getDashboardRows(month)`, `getMonthlyHours(teammateId, month)`
 - `components/dashboard/month-picker.tsx` — prev/next navigation via URL query param
 - `components/dashboard/teammate-table.tsx` — team filter, status badges, View Report links
-- `app/(app)/reports/[teammateId]/[month]/page.tsx` — report page (Phase 4 complete)
+- `app/(protected)/reports/[teammateId]/[month]/page.tsx` — report page (Phase 4 complete)
 
 ### Phase 4 (Report Screen) ✅
 
-- `app/(app)/reports/[teammateId]/[month]/page.tsx` — fetches teammate + report, shows editor or start button
+- `app/(protected)/reports/[teammateId]/[month]/page.tsx` — fetches teammate + report, shows editor or start button
 - `lib/db/queries/report-editor.ts` — `createReport`, `getReportWithCategories`, `updateReport`, `bulkUpdateCategories`, `addCustomCategory`, `deleteCustomCategory`
 - `components/report/start-report-button.tsx` — creates report on first visit (idempotent POST)
 - `components/report/report-editor.tsx` — inline hour inputs, active toggle, custom categories, save → auto-Done when sum matches total
@@ -367,7 +367,7 @@ docker compose logs postgres
 ## Common Tasks
 
 ### Add a New Team Category
-1. UI: `app/(app)/teams/[teamId]/page.tsx` — add form field
+1. UI: `app/(protected)/teams/[teamId]/page.tsx` — add form field
 2. API: Create POST endpoint or use Server Action
 3. Query: Add to `lib/db/queries/teams.ts`
 
