@@ -116,6 +116,11 @@ export function ReportEditor({
   const [distMessage, setDistMessage] = useState<{ kind: 'info' | 'warn' | 'error'; text: string } | null>(null);
   const [confirmRerunOpen, setConfirmRerunOpen] = useState(false);
   const [overriddenJira, setOverriddenJira] = useState<Set<string>>(new Set());
+  const [dirty, setDirty] = useState(false);
+  const [sheetsLoading, setSheetsLoading] = useState(false);
+  const [sheetsMessage, setSheetsMessage] = useState<
+    { kind: 'info' | 'error'; text: string; url?: string } | null
+  >(null);
   const router = useRouter();
 
   const jiraActiveHours = roundOne(
@@ -139,10 +144,12 @@ export function ReportEditor({
       const next = prev.map(c => (c.id === id ? { ...c, hours } : c));
       return rebalance(next, id, totalHours);
     });
+    setDirty(true);
   }
 
   function toggleActive(id: string) {
     setCategories(prev => prev.map(c => (c.id === id ? { ...c, isActive: !c.isActive } : c)));
+    setDirty(true);
   }
 
   function toggleJiraOverride(id: string) {
@@ -258,6 +265,7 @@ export function ReportEditor({
     const parsed = Number.isFinite(raw)
       ? Math.max(1, Math.round(raw * 10) / 10)
       : totalHours;
+    if (parsed !== totalHours) setDirty(true);
     setTotalHours(parsed);
     setEditingTotal(false);
   }
@@ -281,11 +289,46 @@ export function ReportEditor({
     });
     const updated = await res.json();
     setStatus(updated.status);
+    setDirty(false);
     setSaving(false);
     setSaveLabel('Saved!');
     setTimeout(() => setSaveLabel('Save'), 2000);
     router.refresh();
   }
+
+  async function handleExportSheets() {
+    setSheetsLoading(true);
+    setSheetsMessage(null);
+    try {
+      const res = await fetch(`/api/reports/${reportId}/export/sheets`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        setSheetsMessage({ kind: 'error', text: data.error ?? 'Export to Sheets failed' });
+        return;
+      }
+      setSheetsMessage({
+        kind: 'info',
+        text: 'Sheet created.',
+        url: data.url,
+      });
+    } catch (err) {
+      setSheetsMessage({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Export to Sheets failed',
+      });
+    } finally {
+      setSheetsLoading(false);
+    }
+  }
+
+  const exportEnabled = status === 'Done' && !dirty && !saving;
+  const exportDisabledReason = saving
+    ? 'Saving…'
+    : dirty
+    ? 'Save your changes before exporting'
+    : status !== 'Done'
+    ? 'Report must be Done before exporting'
+    : '';
 
   return (
     <div>
@@ -560,6 +603,68 @@ export function ReportEditor({
         >
           {saveLabel}
         </button>
+      </div>
+
+      {/* Export section */}
+      <div className="mt-8 pt-6 border-t border-gray-100">
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-sm font-medium text-gray-700">Export</h3>
+          {!exportEnabled && exportDisabledReason && (
+            <span className="text-xs text-gray-400">{exportDisabledReason}</span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {exportEnabled ? (
+            <a
+              href={`/api/reports/${reportId}/export/pdf`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+            >
+              Download PDF
+            </a>
+          ) : (
+            <button
+              disabled
+              title={exportDisabledReason}
+              className="px-3 py-1.5 text-xs font-medium text-gray-400 bg-white border border-gray-200 rounded-lg cursor-not-allowed"
+            >
+              Download PDF
+            </button>
+          )}
+          <button
+            onClick={handleExportSheets}
+            disabled={!exportEnabled || sheetsLoading}
+            title={exportDisabledReason}
+            className="px-3 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          >
+            {sheetsLoading ? 'Exporting…' : 'Export to Google Sheets'}
+          </button>
+        </div>
+
+        {sheetsMessage && (
+          <div
+            className={`mt-3 rounded-lg border px-4 py-3 text-sm ${
+              sheetsMessage.kind === 'error'
+                ? 'border-red-200 bg-red-50 text-red-700'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span>{sheetsMessage.text}</span>
+              {sheetsMessage.url && (
+                <a
+                  href={sheetsMessage.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-medium text-emerald-700 underline hover:text-emerald-900"
+                >
+                  Open sheet →
+                </a>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
