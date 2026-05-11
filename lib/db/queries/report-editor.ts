@@ -7,7 +7,7 @@ import {
   monthlyDefaults,
   teammateMonthlyHours,
 } from '@/lib/db/schema';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, lt, gt, desc } from 'drizzle-orm';
 
 export async function getTeammateWithTeam(id: string) {
   return db.query.teammates.findFirst({
@@ -49,38 +49,98 @@ export async function createReport(teammateId: string, month: string) {
 
   const totalHours = override?.hours ?? def?.hours ?? 160;
 
-  const [report] = await db
-    .insert(reports)
-    .values({
-      teammateId,
-      month,
-      totalHours,
-      status: 'To Do',
-      teammateName: `${teammate.firstName} ${teammate.lastName}`,
-      teamName: teammate.team.name,
-    })
-    .returning();
+  return db.transaction(async tx => {
+    const [report] = await tx
+      .insert(reports)
+      .values({
+        teammateId,
+        month,
+        totalHours,
+        status: 'To Do',
+        teammateName: `${teammate.firstName} ${teammate.lastName}`,
+        teamName: teammate.team.name,
+      })
+      .returning();
 
-  // Pre-populate from team categories (all active at the time of report creation)
-  const teamCats = await db
-    .select()
-    .from(teamCategories)
-    .where(and(eq(teamCategories.teamId, teammate.teamId), isNull(teamCategories.deletedAt)));
+    // Find the teammate's most recent prior report (by month, YYYY-MM is lexically ordered)
+    const [prior] = await tx
+      .select()
+      .from(reports)
+      .where(and(eq(reports.teammateId, teammateId), lt(reports.month, month)))
+      .orderBy(desc(reports.month))
+      .limit(1);
 
-  if (teamCats.length > 0) {
-    await db.insert(reportCategories).values(
-      teamCats.map(cat => ({
-        reportId: report.id,
-        name: cat.name,
-        hours: 0,
-        isActive: true,
-        source: 'team_default' as const,
-        teamCategoryId: cat.id,
-      }))
-    );
-  }
+    if (prior) {
+      // Inherit non-Jira categories from the prior report, preserving active/inactive state.
+      // Jira-derived rows are dropped — next Jira fetch repopulates them.
+      const inherited = await tx
+        .select()
+        .from(reportCategories)
+        .where(eq(reportCategories.reportId, prior.id));
 
-  return report;
+      const nonJira = inherited.filter(c => c.source !== 'jira_project');
+      if (nonJira.length > 0) {
+        await tx.insert(reportCategories).values(
+          nonJira.map(c => ({
+            reportId: report.id,
+            name: c.name,
+            hours: 0,
+            isActive: c.isActive,
+            source: c.source,
+            teamCategoryId: c.teamCategoryId,
+          }))
+        );
+      }
+
+      // Add team-default categories created since the prior report (active by default).
+      const inheritedTeamCatIds = new Set(
+        nonJira.map(c => c.teamCategoryId).filter((id): id is string => !!id)
+      );
+      const newTeamCats = await tx
+        .select()
+        .from(teamCategories)
+        .where(
+          and(
+            eq(teamCategories.teamId, teammate.teamId),
+            isNull(teamCategories.deletedAt),
+            gt(teamCategories.createdAt, prior.createdAt)
+          )
+        );
+      const fresh = newTeamCats.filter(c => !inheritedTeamCatIds.has(c.id));
+      if (fresh.length > 0) {
+        await tx.insert(reportCategories).values(
+          fresh.map(c => ({
+            reportId: report.id,
+            name: c.name,
+            hours: 0,
+            isActive: true,
+            source: 'team_default' as const,
+            teamCategoryId: c.id,
+          }))
+        );
+      }
+    } else {
+      // First report for this teammate — seed from the current team-default categories.
+      const teamCats = await tx
+        .select()
+        .from(teamCategories)
+        .where(and(eq(teamCategories.teamId, teammate.teamId), isNull(teamCategories.deletedAt)));
+      if (teamCats.length > 0) {
+        await tx.insert(reportCategories).values(
+          teamCats.map(c => ({
+            reportId: report.id,
+            name: c.name,
+            hours: 0,
+            isActive: true,
+            source: 'team_default' as const,
+            teamCategoryId: c.id,
+          }))
+        );
+      }
+    }
+
+    return report;
+  });
 }
 
 export async function updateReport(reportId: string, data: { totalHours?: number; status?: 'To Do' | 'Done' }) {
