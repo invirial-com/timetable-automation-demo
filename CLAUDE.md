@@ -3,7 +3,7 @@
 ## Overview
 TimeTable is an internal web app that automates monthly timesheet reporting. Managers select teammates, pull real project hours from Jira, use LLM to distribute remaining hours across categories, review, and export as PDF or Google Sheets.
 
-**Status**: Phase 1 (Auth + Shell) complete. Next: Phase 2 (Teams & Teammates CRUD)
+**Status**: Phase 2 (Teams & Teammates CRUD) complete. Next: Phase 3 (Dashboard)
 
 > **Next.js 16 note**: Route protection uses `proxy.ts` (not `middleware.ts` — that convention was deprecated in Next.js 16).
 
@@ -37,11 +37,11 @@ npm run dev
 ```
 
 ### Current State
-- Database tables created and seeded
-- Next.js project scaffolded
-- Auth mocked with credentials provider (login form coming Phase 1)
-- All integrations stubbed (Jira, Sheets, Google auth)
-- Multi-provider LLM layer ready for tuning
+
+- ✅ Phase 0: DB schema, LLM layer (Anthropic/OpenAI/Gemini), integration stubs (Jira/Sheets/Auth)
+- ✅ Phase 1: Login page, session-based auth guard, sidebar nav shell
+- ✅ Phase 2: Teams + categories CRUD, teammates CRUD (add/edit/deactivate/delete)
+- 🔜 Phase 3: Dashboard — teammate list with month picker and report status badges
 
 ---
 
@@ -49,12 +49,12 @@ npm run dev
 
 | Layer | Technology |
 |-------|-----------|
-| Framework | Next.js 15 (App Router) + TypeScript |
-| Styling | Tailwind CSS + shadcn/ui |
+| Framework | Next.js 16 (App Router) + TypeScript |
+| Styling | Tailwind CSS v4 |
 | Forms | React Hook Form + Zod |
 | Database | Postgres (Docker locally, Vercel in prod) |
 | ORM | Drizzle ORM |
-| Auth | NextAuth v5 (credentials in local, Google SSO in prod) |
+| Auth | NextAuth v4 (credentials in local, Google SSO in prod) |
 | LLM | Multi-provider: Anthropic / OpenAI / Gemini |
 | PDF | @react-pdf/renderer (server-side) |
 
@@ -66,18 +66,27 @@ npm run dev
 app/                          # Next.js App Router pages
 ├── (auth)/
 │   └── login/page.tsx        # Mock login (manager select form)
-├── (app)/                    # Protected routes
-│   ├── layout.tsx
-│   ├── dashboard/page.tsx    # Main list view
-│   ├── teams/                # CRUD pages
-│   └── reports/[id]/page.tsx # Report screen
-└── api/                      # API routes
+├── (app)/                    # Protected routes (guarded by proxy.ts)
+│   ├── layout.tsx            # Auth guard + sidebar nav
+│   ├── dashboard/page.tsx    # Teammate list + month picker (Phase 3)
+│   ├── teams/
+│   │   ├── page.tsx          # Teams list — create/edit/delete
+│   │   └── [teamId]/page.tsx # Team detail — categories + teammates CRUD
+│   └── reports/[id]/page.tsx # Report screen (Phase 4)
+└── api/                      # REST API routes
+    ├── auth/[...nextauth]/   # NextAuth handler
+    ├── teams/                # Teams + categories CRUD
+    ├── teammates/            # Teammate updates
+    └── reports/              # Report generation + export (Phase 4+)
 
 lib/
 ├── db/
-│   ├── schema.ts             # Drizzle schema
+│   ├── schema.ts             # Drizzle schema (single source of truth)
 │   ├── index.ts              # DB client
-│   └── queries/              # Query functions per entity
+│   └── queries/              # Query functions per entity (no raw SQL in routes)
+│       ├── teams.ts
+│       ├── categories.ts
+│       └── teammates.ts
 ├── integrations/
 │   ├── jira/                 # Mock + real clients
 │   ├── sheets/
@@ -88,11 +97,14 @@ lib/
 │   ├── prompts.ts
 │   ├── distribute.ts
 │   └── index.ts
-└── export/pdf.tsx            # PDF renderer component
+└── export/pdf.tsx            # PDF renderer component (Phase 6)
 
-components/                   # React components
-types/index.ts                # Shared TypeScript types
-hooks/                        # Client-side hooks
+components/
+├── ui/                       # Reusable: Modal, ConfirmDialog
+├── teams/                    # TeamList, CategorySection, TeammateSection, modals
+└── auth/                     # LoginForm
+
+proxy.ts                      # Route protection (Next.js 16: was middleware.ts)
 ```
 
 ---
@@ -185,7 +197,7 @@ All providers use the **same prompt** and **same output schema**. Implementation
 2. Form shows list of seeded managers (no password)
 3. Select manager → session created
 4. Redirected to `/dashboard` (protected)
-5. `middleware.ts` guards `(app)/*` routes
+5. `proxy.ts` guards `/dashboard`, `/teams`, `/reports` routes
 
 ### Production (v2 — coming)
 - Swap `lib/auth.ts` to use NextAuth Google provider
@@ -270,16 +282,20 @@ Don't implement these; they're explicitly v2+:
 
 ## Key Files for Implementation
 
-### Phase 1 (Auth + Shell)
+### Phase 1 (Auth + Shell) ✅
+
 - `lib/auth.ts` — NextAuth config with mock credentials provider
 - `app/(auth)/login/page.tsx` — manager select form
 - `app/(app)/layout.tsx` — auth guard + nav shell
-- `middleware.ts` — route protection
+- `proxy.ts` — route protection (Next.js 16)
 
-### Phase 2 (Teams CRUD)
-- `app/(app)/teams/page.tsx` — team list
-- `app/(app)/teams/[teamId]/page.tsx` — team detail, categories CRUD
-- `lib/db/queries/teams.ts` — team query functions
+### Phase 2 (Teams CRUD) ✅
+
+- `app/(app)/teams/page.tsx` — team list (create/edit/delete)
+- `app/(app)/teams/[teamId]/page.tsx` — team detail: categories + teammates CRUD
+- `lib/db/queries/teams.ts`, `categories.ts`, `teammates.ts` — query functions
+- `components/teams/` — TeamList, CategorySection, TeammateSection, modals
+- `components/ui/modal.tsx`, `confirm-dialog.tsx` — reusable UI
 
 ### Phase 3 (Dashboard)
 - `app/(app)/dashboard/page.tsx` — teammate list, month picker, status badges

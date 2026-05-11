@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TimeTable
 
-## Getting Started
+Internal web app for automated monthly timesheet reporting. Managers pull Jira project hours, use an LLM to distribute remaining hours across categories, review inline, and export as PDF or Google Sheets.
 
-First, run the development server:
+## Quick Start
 
 ```bash
+# Start Postgres
+docker compose up -d
+
+# Install dependencies
+npm install
+
+# Apply migrations & seed
+set -a && source .env.local && set +a
+npx drizzle-kit migrate
+npx tsx scripts/seed.ts
+
+# Run dev server
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# → http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Sign in as one of the seeded managers (Alice, Bob, or Carol) — no password required in local mode.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Stack
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Layer | Technology |
+| --- | --- |
+| Framework | Next.js 16 (App Router) + TypeScript |
+| Styling | Tailwind CSS v4 |
+| Database | Postgres via Docker (local) / Vercel Postgres (prod) |
+| ORM | Drizzle ORM |
+| Auth | NextAuth v4 — mock credentials locally, Google SSO in prod |
+| LLM | Anthropic / OpenAI / Gemini (switch via `LLM_PROVIDER` env var) |
+| PDF | @react-pdf/renderer (server-side) |
 
-## Learn More
+## Progress
 
-To learn more about Next.js, take a look at the following resources:
+- ✅ Phase 0 — Bootstrap: DB schema, LLM multi-provider layer, integration stubs
+- ✅ Phase 1 — Auth + Shell: login page, session guard, sidebar nav
+- ✅ Phase 2 — Teams CRUD: teams, categories, teammates management
+- 🔜 Phase 3 — Dashboard: teammate list with month picker and status badges
+- 🔜 Phase 4 — Report Screen: inline editing, category rebalancing, LLM distribution
+- 🔜 Phase 5 — Integrations: real Jira fetch, LLM distribute endpoint
+- 🔜 Phase 6 — Export: PDF download, Google Sheets stub
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Key Environment Variables
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```env
+DATABASE_URL=postgres://...
+NEXTAUTH_SECRET=...
+NEXTAUTH_URL=http://localhost:3000
+LLM_PROVIDER=anthropic          # anthropic | openai | gemini
+ANTHROPIC_API_KEY=...
+MOCK_INTEGRATIONS=true          # true = mocks, false = real APIs
+```
 
-## Deploy on Vercel
+See `.env.local.example` for the full list.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Docs
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See `CLAUDE.md` for the full project guide: architecture decisions, conventions, development workflow, and phase-by-phase implementation notes.
