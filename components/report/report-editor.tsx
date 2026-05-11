@@ -49,11 +49,13 @@ export function ReportEditor({
   const [saveLabel, setSaveLabel] = useState<'Save' | 'Saved!' | 'Saving…'>('Save');
   const router = useRouter();
 
-  const activeSum = categories.filter(c => c.isActive).reduce((sum, c) => sum + (c.hours || 0), 0);
-  const remaining = totalHours - activeSum;
+  const activeSumRaw = categories.filter(c => c.isActive).reduce((sum, c) => sum + (c.hours || 0), 0);
+  const activeSum = Math.round(activeSumRaw * 10) / 10;
+  const remaining = Math.round((totalHours - activeSum) * 10) / 10;
 
   function setHours(id: string, raw: string) {
-    const hours = Math.max(0, parseInt(raw, 10) || 0);
+    const parsed = parseFloat(raw);
+    const hours = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed * 10) / 10) : 0;
     setCategories(prev => prev.map(c => (c.id === id ? { ...c, hours } : c)));
   }
 
@@ -81,7 +83,10 @@ export function ReportEditor({
   }
 
   function commitTotalEdit() {
-    const parsed = Math.max(1, parseInt(tempTotal, 10) || totalHours);
+    const raw = parseFloat(tempTotal);
+    const parsed = Number.isFinite(raw)
+      ? Math.max(1, Math.round(raw * 10) / 10)
+      : totalHours;
     setTotalHours(parsed);
     setEditingTotal(false);
   }
@@ -128,6 +133,7 @@ export function ReportEditor({
               <input
                 type="number"
                 min={1}
+                step={0.1}
                 value={tempTotal}
                 onChange={e => setTempTotal(e.target.value)}
                 onBlur={commitTotalEdit}
@@ -180,6 +186,7 @@ export function ReportEditor({
                     <input
                       type="number"
                       min={0}
+                      step={0.1}
                       value={cat.hours}
                       disabled={!cat.isActive}
                       onChange={e => setHours(cat.id, e.target.value)}

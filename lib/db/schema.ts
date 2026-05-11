@@ -4,6 +4,7 @@ import {
   serial,
   timestamp,
   integer,
+  numeric,
   boolean,
   jsonb,
   uuid,
@@ -60,7 +61,7 @@ export const teammates = pgTable('teammates', {
 export const monthlyDefaults = pgTable('monthly_defaults', {
   id: uuid('id').primaryKey().defaultRandom(),
   month: text('month').notNull().unique(), // YYYY-MM format
-  defaultHours: integer('default_hours').notNull(),
+  defaultHours: numeric('default_hours', { precision: 6, scale: 1, mode: 'number' }).notNull(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
@@ -72,7 +73,7 @@ export const teammateMonthlyHours = pgTable('teammate_monthly_hours', {
     .notNull()
     .references(() => teammates.id),
   month: text('month').notNull(), // YYYY-MM format
-  hours: integer('hours').notNull(),
+  hours: numeric('hours', { precision: 6, scale: 1, mode: 'number' }).notNull(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
@@ -84,7 +85,7 @@ export const reports = pgTable('reports', {
     .notNull()
     .references(() => teammates.id),
   month: text('month').notNull(), // YYYY-MM format
-  totalHours: integer('total_hours').notNull(),
+  totalHours: numeric('total_hours', { precision: 6, scale: 1, mode: 'number' }).notNull(),
   status: reportStatusEnum('status').notNull().default('To Do'),
   teammateName: text('teammate_name').notNull(), // Snapshot
   teamName: text('team_name').notNull(), // Snapshot
@@ -100,7 +101,7 @@ export const reportCategories = pgTable('report_categories', {
     .notNull()
     .references(() => reports.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
-  hours: integer('hours').notNull(),
+  hours: numeric('hours', { precision: 6, scale: 1, mode: 'number' }).notNull(),
   isActive: boolean('is_active').notNull().default(true),
   source: reportCategorySourceEnum('source').notNull(),
   teamCategoryId: uuid('team_category_id').references(() => teamCategories.id), // Nullable, for team_default categories

@@ -5,7 +5,7 @@ import { updateReport } from '@/lib/db/queries/report-editor';
 import { z } from 'zod';
 
 const patchSchema = z.object({
-  totalHours: z.number().int().positive().optional(),
+  totalHours: z.number().positive().optional(),
   status: z.enum(['To Do', 'Done']).optional(),
 });
 

@@ -3,8 +3,10 @@
 ## Overview
 TimeTable is an internal web app that automates monthly timesheet reporting. Managers select teammates, pull real project hours from Jira, use LLM to distribute remaining hours across categories, review, and export as PDF or Google Sheets.
 
-**Status**: Phase 4 (Report Screen) complete. Next: Phase 5 (Integrations — Jira + LLM distribute)
+**Status**: Phase A (decimal-hours migration) complete. Next: Phase B (previous-report inheritance).
 
+> Re-plan v1 in progress (see `.claude/plans/we-have-specs-in-iridescent-harp.md`). Phases A–G replace the original Phase 5/6 plan to fully implement spec section 3 (Jira fetch + LLM distribute + auto-rebalance), section 6 (LLM details), section 7 (export), and section 8 (production auth/integrations).
+>
 > **Next.js 16 note**: Route protection uses `proxy.ts` (not `middleware.ts` — that convention was deprecated in Next.js 16).
 
 ---
@@ -43,7 +45,16 @@ npm run dev
 - ✅ Phase 2: Teams + categories CRUD, teammates CRUD (add/edit/deactivate/delete)
 - ✅ Phase 3: Dashboard — teammate list, month picker, team filter, report status badges
 - ✅ Phase 4: Report screen — start report, inline hour editing, active/inactive toggle, custom categories, save → auto-Done
-- 🔜 Phase 5: Integrations — Jira fetch (mock→real), LLM distribute, re-run with confirmation
+
+**Re-plan (v1 spec alignment):**
+
+- ✅ Phase A: Decimal-hours migration — `report_categories.hours`, `reports.total_hours`, `monthly_defaults.default_hours`, `teammate_monthly_hours.hours` migrated to `numeric(6,1)` with Drizzle `mode: 'number'`. UI inputs accept `step=0.1`.
+- 🔜 Phase B: Previous-report inheritance in `createReport`
+- 🔜 Phase C: Wire Jira fetch (POST `/api/reports/[id]/jira`) + UI button
+- 🔜 Phase D: Wire LLM distribute (POST `/api/reports/[id]/distribute`) + Anthropic tool-use + auto/manual triggers
+- 🔜 Phase E: Auto-rebalance on edit, Jira override toggle, Save gating, warning banner
+- 🔜 Phase F: PDF export + Sheets export (mock-first)
+- 🔜 Phase G: Production Google SSO + real Jira Cloud + real Sheets/Drive + Teamate→Teammate typo fixes
 
 ---
 

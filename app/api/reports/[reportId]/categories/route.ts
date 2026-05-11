@@ -8,7 +8,7 @@ const bulkUpdateSchema = z.object({
   categories: z.array(
     z.object({
       id: z.string().uuid(),
-      hours: z.number().int().min(0),
+      hours: z.number().min(0),
       isActive: z.boolean(),
     })
   ),

@@ -8,6 +8,13 @@
       "when": 1778478350244,
       "tag": "0000_regular_mandarin",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1778482654755,
+      "tag": "0001_odd_daimon_hellstrom",
+      "breakpoints": true
     }
   ]
 }
