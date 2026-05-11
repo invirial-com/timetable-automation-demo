@@ -3,7 +3,9 @@
 ## Overview
 TimeTable is an internal web app that automates monthly timesheet reporting. Managers select teammates, pull real project hours from Jira, use LLM to distribute remaining hours across categories, review, and export as PDF or Google Sheets.
 
-**Status**: Phase 0 Bootstrap complete. Next: Phase 1 (Auth + Shell)
+**Status**: Phase 1 (Auth + Shell) complete. Next: Phase 2 (Teams & Teammates CRUD)
+
+> **Next.js 16 note**: Route protection uses `proxy.ts` (not `middleware.ts` — that convention was deprecated in Next.js 16).
 
 ---
 
