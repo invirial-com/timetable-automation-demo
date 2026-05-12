@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 interface Category {
   id: string;
   name: string;
+  deletedAt: Date | null;
 }
 
 interface CategorySectionProps {
@@ -21,7 +22,12 @@ export function CategorySection({ teamId, categories }: CategorySectionProps) {
   const [editName, setEditName] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
   const [loading, setLoading] = useState(false);
+  const [showDeleted, setShowDeleted] = useState(false);
   const router = useRouter();
+
+  const activeCategories = categories.filter(c => !c.deletedAt);
+  const deletedCategories = categories.filter(c => c.deletedAt);
+  const visibleCategories = showDeleted ? categories : activeCategories;
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -58,24 +64,45 @@ export function CategorySection({ teamId, categories }: CategorySectionProps) {
     router.refresh();
   }
 
+  async function handleRestore(categoryId: string) {
+    await fetch(`/api/teams/${teamId}/categories/${categoryId}/restore`, { method: 'POST' });
+    router.refresh();
+  }
+
   return (
     <section>
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-base font-semibold text-gray-900">Categories</h2>
-        {!adding && (
-          <button
-            onClick={() => setAdding(true)}
-            className="text-sm text-indigo-600 hover:text-indigo-800 font-medium transition-colors"
-          >
-            + Add
-          </button>
-        )}
+        <div className="flex items-center gap-4">
+          {deletedCategories.length > 0 && (
+            <label className="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showDeleted}
+                onChange={e => setShowDeleted(e.target.checked)}
+                className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              Show deleted ({deletedCategories.length})
+            </label>
+          )}
+          {!adding && (
+            <button
+              onClick={() => setAdding(true)}
+              className="text-sm text-indigo-600 hover:text-indigo-800 font-medium transition-colors"
+            >
+              + Add
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
-        {categories.map(cat => (
-          <div key={cat.id} className="flex items-center px-4 py-3 gap-3">
-            {editingId === cat.id ? (
+        {visibleCategories.map(cat => (
+          <div
+            key={cat.id}
+            className={`flex items-center px-4 py-3 gap-3 ${cat.deletedAt ? 'bg-gray-50' : ''}`}
+          >
+            {editingId === cat.id && !cat.deletedAt ? (
               <form
                 onSubmit={e => { e.preventDefault(); handleEdit(cat.id); }}
                 className="flex flex-1 gap-2"
@@ -103,20 +130,38 @@ export function CategorySection({ teamId, categories }: CategorySectionProps) {
               </form>
             ) : (
               <>
-                <span className="flex-1 text-sm text-gray-800">{cat.name}</span>
+                <span className={`flex-1 text-sm ${cat.deletedAt ? 'text-gray-400 line-through' : 'text-gray-800'}`}>
+                  {cat.name}
+                </span>
+                {cat.deletedAt && (
+                  <span className="px-1.5 py-0.5 text-xs text-gray-500 bg-gray-200 rounded font-medium">
+                    Deleted
+                  </span>
+                )}
                 <div className="flex gap-1.5">
-                  <button
-                    onClick={() => { setEditingId(cat.id); setEditName(cat.name); }}
-                    className="px-2.5 py-1 text-xs text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    onClick={() => setDeleteTarget(cat)}
-                    className="px-2.5 py-1 text-xs text-red-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors"
-                  >
-                    Delete
-                  </button>
+                  {cat.deletedAt ? (
+                    <button
+                      onClick={() => handleRestore(cat.id)}
+                      className="px-2.5 py-1 text-xs text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-md transition-colors"
+                    >
+                      Restore
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => { setEditingId(cat.id); setEditName(cat.name); }}
+                        className="px-2.5 py-1 text-xs text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => setDeleteTarget(cat)}
+                        className="px-2.5 py-1 text-xs text-red-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors"
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
                 </div>
               </>
             )}
@@ -151,7 +196,7 @@ export function CategorySection({ teamId, categories }: CategorySectionProps) {
           </div>
         )}
 
-        {categories.length === 0 && !adding && (
+        {visibleCategories.length === 0 && !adding && (
           <div className="px-4 py-6 text-center text-sm text-gray-400">
             No categories yet.
           </div>

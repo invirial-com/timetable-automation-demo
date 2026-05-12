@@ -22,3 +22,12 @@ export async function softDeleteCategory(id: string) {
     .set({ deletedAt: new Date(), updatedAt: new Date() })
     .where(eq(teamCategories.id, id));
 }
+
+export async function restoreCategory(id: string) {
+  const [category] = await db
+    .update(teamCategories)
+    .set({ deletedAt: null, updatedAt: new Date() })
+    .where(eq(teamCategories.id, id))
+    .returning();
+  return category;
+}

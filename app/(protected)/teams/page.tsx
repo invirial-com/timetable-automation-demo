@@ -6,7 +6,12 @@ export default async function TeamsPage() {
 
   return (
     <TeamList
-      teams={teams.map(t => ({ ...t, teammateCount: Number(t.teammateCount) }))}
+      teams={teams.map(t => ({
+        id: t.id,
+        name: t.name,
+        deletedAt: t.deletedAt,
+        teammateCount: Number(t.teammateCount),
+      }))}
     />
   );
 }

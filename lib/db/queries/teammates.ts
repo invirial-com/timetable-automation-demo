@@ -45,3 +45,12 @@ export async function softDeleteTeammate(id: string) {
     .set({ deletedAt: new Date(), isActive: false, updatedAt: new Date() })
     .where(eq(teammates.id, id));
 }
+
+export async function restoreTeammate(id: string) {
+  const [teammate] = await db
+    .update(teammates)
+    .set({ deletedAt: null, isActive: false, updatedAt: new Date() })
+    .where(eq(teammates.id, id))
+    .returning();
+  return teammate;
+}

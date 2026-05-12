@@ -8,6 +8,7 @@ export async function getTeams() {
       id: teams.id,
       name: teams.name,
       createdAt: teams.createdAt,
+      deletedAt: teams.deletedAt,
       teammateCount: count(teammates.id),
     })
     .from(teams)
@@ -15,8 +16,7 @@ export async function getTeams() {
       teammates,
       and(eq(teammates.teamId, teams.id), isNull(teammates.deletedAt), eq(teammates.isActive, true))
     )
-    .where(isNull(teams.deletedAt))
-    .groupBy(teams.id, teams.name, teams.createdAt)
+    .groupBy(teams.id, teams.name, teams.createdAt, teams.deletedAt)
     .orderBy(teams.name);
 }
 
@@ -25,11 +25,9 @@ export async function getTeamById(id: string) {
     where: and(eq(teams.id, id), isNull(teams.deletedAt)),
     with: {
       categories: {
-        where: isNull(teamCategories.deletedAt),
         orderBy: teamCategories.name,
       },
       teammates: {
-        where: isNull(teammates.deletedAt),
         orderBy: [teammates.firstName, teammates.lastName],
       },
     },
@@ -56,4 +54,13 @@ export async function softDeleteTeam(id: string) {
     .update(teams)
     .set({ deletedAt: new Date(), updatedAt: new Date() })
     .where(eq(teams.id, id));
+}
+
+export async function restoreTeam(id: string) {
+  const [team] = await db
+    .update(teams)
+    .set({ deletedAt: null, updatedAt: new Date() })
+    .where(eq(teams.id, id))
+    .returning();
+  return team;
 }
