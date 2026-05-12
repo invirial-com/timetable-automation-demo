@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { reports, reportCategories } from '@/lib/db/schema';
-import { eq } from 'drizzle-orm';
+import { reports, reportCategories, teammateMonthlyHours } from '@/lib/db/schema';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 const patchSchema = z.object({
@@ -29,6 +29,35 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ report
 
     const [report] = await tx.select().from(reports).where(eq(reports.id, reportId));
     if (!report) throw new Error('Report not found');
+
+    // Persist the monthly hours as a per-teammate override so future reports and
+    // the dashboard pick it up. Done on every PATCH so the row stays in sync with
+    // reports.totalHours; if the user later edits it again, the override updates too.
+    if (parsed.data.totalHours !== undefined) {
+      const [existing] = await tx
+        .select({ id: teammateMonthlyHours.id })
+        .from(teammateMonthlyHours)
+        .where(
+          and(
+            eq(teammateMonthlyHours.teammateId, report.teammateId),
+            eq(teammateMonthlyHours.month, report.month)
+          )
+        )
+        .limit(1);
+
+      if (existing) {
+        await tx
+          .update(teammateMonthlyHours)
+          .set({ hours: parsed.data.totalHours, updatedAt: new Date() })
+          .where(eq(teammateMonthlyHours.id, existing.id));
+      } else {
+        await tx.insert(teammateMonthlyHours).values({
+          teammateId: report.teammateId,
+          month: report.month,
+          hours: parsed.data.totalHours,
+        });
+      }
+    }
 
     // Server-side status recompute from current category state.
     const cats = await tx
