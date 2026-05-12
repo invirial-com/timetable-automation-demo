@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 type ReportStatus = 'To Do' | 'Done' | null;
 
@@ -14,6 +15,7 @@ interface Row {
   teamName: string;
   reportId: string | null;
   reportStatus: ReportStatus;
+  monthlyHours: number;
 }
 
 interface Team {
@@ -46,6 +48,79 @@ function StatusBadge({ status }: { status: ReportStatus }) {
     <span className="px-2 py-0.5 text-xs font-medium text-amber-700 bg-amber-50 rounded-full">
       To Do
     </span>
+  );
+}
+
+function HoursCell({
+  teammateId,
+  month,
+  initial,
+}: {
+  teammateId: string;
+  month: string;
+  initial: number;
+}) {
+  const [value, setValue] = useState(String(initial));
+  const [saved, setSaved] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [flash, setFlash] = useState<'ok' | 'err' | null>(null);
+  const router = useRouter();
+
+  async function commit() {
+    const raw = parseFloat(value);
+    if (!Number.isFinite(raw) || raw <= 0) {
+      setValue(String(saved));
+      return;
+    }
+    const rounded = Math.round(raw * 10) / 10;
+    setValue(String(rounded));
+    if (rounded === saved) return;
+
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/teammates/${teammateId}/monthly-hours`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ month, hours: rounded }),
+      });
+      if (!res.ok) throw new Error('save failed');
+      setSaved(rounded);
+      setFlash('ok');
+      router.refresh();
+    } catch {
+      setValue(String(saved));
+      setFlash('err');
+    } finally {
+      setSaving(false);
+      setTimeout(() => setFlash(null), 1200);
+    }
+  }
+
+  const ring =
+    flash === 'ok'
+      ? 'ring-2 ring-emerald-300'
+      : flash === 'err'
+      ? 'ring-2 ring-red-300'
+      : 'focus:ring-2 focus:ring-indigo-500';
+
+  return (
+    <input
+      type="number"
+      min={1}
+      step={0.1}
+      value={value}
+      disabled={saving}
+      onChange={e => setValue(e.target.value)}
+      onBlur={commit}
+      onKeyDown={e => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        if (e.key === 'Escape') {
+          setValue(String(saved));
+          (e.target as HTMLInputElement).blur();
+        }
+      }}
+      className={`w-20 rounded-md border border-gray-200 px-2 py-1 text-sm text-right focus:outline-none ${ring} disabled:opacity-50`}
+    />
   );
 }
 
@@ -84,6 +159,7 @@ export function TeammateTable({ rows, teams, month }: TeammateTableProps) {
               <tr className="border-b border-gray-100 bg-gray-50">
                 <th className="text-left px-5 py-3 font-medium text-gray-500">Name</th>
                 <th className="text-left px-5 py-3 font-medium text-gray-500">Team</th>
+                <th className="text-left px-5 py-3 font-medium text-gray-500">Hours</th>
                 <th className="text-left px-5 py-3 font-medium text-gray-500">Status</th>
                 <th className="px-5 py-3" />
               </tr>
@@ -98,6 +174,13 @@ export function TeammateTable({ rows, teams, month }: TeammateTableProps) {
                     <span className="block text-xs text-gray-400 mt-0.5">{row.email}</span>
                   </td>
                   <td className="px-5 py-3.5 text-gray-600">{row.teamName}</td>
+                  <td className="px-5 py-3.5">
+                    <HoursCell
+                      teammateId={row.id}
+                      month={month}
+                      initial={row.monthlyHours}
+                    />
+                  </td>
                   <td className="px-5 py-3.5">
                     <StatusBadge status={row.reportStatus} />
                   </td>

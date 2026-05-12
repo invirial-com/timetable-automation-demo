@@ -232,6 +232,13 @@ export function ReportEditor({
     setDistLoading(true);
     if (!silent) setDistMessage(null);
     try {
+      // Sync the monthly hours to the server first so distribute computes the
+      // gap from the value currently shown in the UI, not a stale DB value.
+      await fetch(`/api/reports/${reportId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ totalHours }),
+      });
       const res = await fetch(`/api/reports/${reportId}/distribute`, { method: 'POST' });
       const data = await res.json();
       if (!res.ok) {
