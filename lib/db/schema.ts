@@ -19,6 +19,46 @@ export const reportCategorySourceEnum = pgEnum('report_category_source', [
   'custom',
   'jira_project',
 ]);
+export const authOtpPurposeEnum = pgEnum('auth_otp_purpose', ['login', 'signup']);
+
+// Auth: Users (login accounts, separate from teammates)
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: text('email').notNull().unique(),
+  name: text('name').notNull(),
+  passwordHash: text('password_hash').notNull(),
+  emailVerifiedAt: timestamp('email_verified_at'),
+  lastLoginAt: timestamp('last_login_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+// Auth: Invites (only @invirial.com emails; any logged-in user can issue)
+export const invites = pgTable('invites', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: text('email').notNull(),
+  tokenHash: text('token_hash').notNull(),
+  invitedByUserId: uuid('invited_by_user_id')
+    .notNull()
+    .references(() => users.id),
+  expiresAt: timestamp('expires_at').notNull(),
+  consumedAt: timestamp('consumed_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
+// Auth: One-time codes (login 2FA + signup email verification)
+export const authOtps = pgTable('auth_otps', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  purpose: authOtpPurposeEnum('purpose').notNull(),
+  codeHash: text('code_hash').notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  expiresAt: timestamp('expires_at').notNull(),
+  consumedAt: timestamp('consumed_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
 
 // Teams table
 export const teams = pgTable('teams', {

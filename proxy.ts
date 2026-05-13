@@ -7,5 +7,5 @@ export default withAuth({
 });
 
 export const config = {
-  matcher: ['/dashboard/:path*', '/teams/:path*', '/reports/:path*'],
+  matcher: ['/dashboard/:path*', '/teams/:path*', '/reports/:path*', '/invitations/:path*'],
 };

@@ -7,6 +7,7 @@ import { signOut } from 'next-auth/react';
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/dashboard' },
   { label: 'Teams', href: '/teams' },
+  { label: 'Invitations', href: '/invitations' },
 ];
 
 interface User {

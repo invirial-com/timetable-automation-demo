@@ -15,6 +15,13 @@
       "when": 1778482654755,
       "tag": "0001_odd_daimon_hellstrom",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1778649152123,
+      "tag": "0002_fancy_black_queen",
+      "breakpoints": true
     }
   ]
 }
