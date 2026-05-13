@@ -58,6 +58,7 @@ export async function POST(req: NextRequest) {
     name: parsed.name.trim(),
     passwordHash,
     emailVerified: true,
+    invitedByUserId: invite.invitedByUserId,
   });
   await consumeInvite(invite.id);
 

@@ -8,6 +8,7 @@ const NAV_ITEMS = [
   { label: 'Dashboard', href: '/dashboard' },
   { label: 'Teams', href: '/teams' },
   { label: 'Invitations', href: '/invitations' },
+  { label: 'Accounts', href: '/accounts' },
 ];
 
 interface User {

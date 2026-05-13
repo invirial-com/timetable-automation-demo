@@ -6,7 +6,8 @@ import { AppNav } from '@/components/app-nav';
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await getServerSession(authOptions);
 
-  if (!session) {
+  // No session, or token was invalidated (e.g. user disabled) — bounce to login.
+  if (!session?.user?.id) {
     redirect('/login');
   }
 

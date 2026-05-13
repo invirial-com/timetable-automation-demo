@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
   }
 
   const user = await getUserByEmail(resolved.email);
-  if (!user) {
+  if (!user || user.disabledAt) {
     return NextResponse.json(GENERIC_ERROR, { status: 401 });
   }
 

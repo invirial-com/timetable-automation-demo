@@ -22,7 +22,7 @@ export const authOptions: NextAuthOptions = {
         if (!result.ok) return null;
 
         const user = await getUserById(payload.userId);
-        if (!user) return null;
+        if (!user || user.disabledAt) return null;
 
         await recordLogin(user.id);
 
@@ -38,6 +38,16 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, user }) {
       if (user) {
         token.uid = user.id;
+        return token;
+      }
+      // On every subsequent request, re-check the user is still active.
+      if (token.uid) {
+        const current = await getUserById(token.uid as string);
+        if (!current || current.disabledAt) {
+          // Returning an empty object invalidates the session — next request
+          // sees no user and the protected layout redirects to /login.
+          return {};
+        }
       }
       return token;
     },

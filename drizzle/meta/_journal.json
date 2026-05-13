@@ -22,6 +22,13 @@
       "when": 1778649152123,
       "tag": "0002_fancy_black_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1778663750921,
+      "tag": "0003_outstanding_kate_bishop",
+      "breakpoints": true
     }
   ]
 }

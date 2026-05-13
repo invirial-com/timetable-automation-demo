@@ -29,6 +29,10 @@ export const users = pgTable('users', {
   passwordHash: text('password_hash').notNull(),
   emailVerifiedAt: timestamp('email_verified_at'),
   lastLoginAt: timestamp('last_login_at'),
+  // Set when an inviter recorded against this account. Null for the bootstrap user.
+  invitedByUserId: uuid('invited_by_user_id'),
+  // Null = active. Non-null = disabled at that time (login + sessions are blocked).
+  disabledAt: timestamp('disabled_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
