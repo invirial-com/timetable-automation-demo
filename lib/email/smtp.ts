@@ -20,7 +20,15 @@ function getTransporter(): Transporter {
   // Gmail App Passwords are shown with spaces for readability; spaces are not part of the secret.
   const pass = passRaw.replace(/\s+/g, '');
 
-  cached = nodemailer.createTransport({ host, port, secure, auth: { user, pass } });
+  cached = nodemailer.createTransport({
+    host,
+    port,
+    secure,
+    auth: { user, pass },
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 50,
+  });
   return cached;
 }
 
