@@ -4,6 +4,8 @@ export interface PdfCategoryRow {
   name: string;
   hours: number;
   source: 'team_default' | 'custom' | 'jira_project';
+  jiraIssueKey?: string | null;
+  jiraIssueSummary?: string | null;
 }
 
 export interface ReportPdfData {
@@ -187,19 +189,25 @@ export function ReportPdfDocument({ data }: { data: ReportPdfData }) {
               <Text style={{ flex: 1, color: '#9CA3AF' }}>No active categories.</Text>
             </View>
           ) : (
-            activeRows.map((row, i) => (
-              <View
-                key={`${row.name}-${i}`}
-                style={[
-                  styles.tableRow,
-                  i === activeRows.length - 1 ? { borderBottomWidth: 0 } : {},
-                ]}
-              >
-                <Text style={styles.colName}>{row.name}</Text>
-                <Text style={styles.colSource}>{sourceLabel(row.source)}</Text>
-                <Text style={styles.colHours}>{row.hours.toFixed(1)}</Text>
-              </View>
-            ))
+            activeRows.map((row, i) => {
+              const label =
+                row.source === 'jira_project' && row.jiraIssueKey
+                  ? `[${row.name}] ${row.jiraIssueKey}${row.jiraIssueSummary ? ` ${row.jiraIssueSummary}` : ''}`
+                  : row.name;
+              return (
+                <View
+                  key={`${row.name}-${row.jiraIssueKey ?? ''}-${i}`}
+                  style={[
+                    styles.tableRow,
+                    i === activeRows.length - 1 ? { borderBottomWidth: 0 } : {},
+                  ]}
+                >
+                  <Text style={styles.colName}>{label}</Text>
+                  <Text style={styles.colSource}>{sourceLabel(row.source)}</Text>
+                  <Text style={styles.colHours}>{row.hours.toFixed(1)}</Text>
+                </View>
+              );
+            })
           )}
 
           <View style={[styles.tableRowTotal, { borderTopWidth: 1, borderTopColor: '#E5E7EB' }]}>

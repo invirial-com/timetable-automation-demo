@@ -52,6 +52,9 @@ export default async function ReportPage({ params }: Props) {
             hours: c.hours,
             isActive: c.isActive,
             source: c.source,
+            jiraIssueKey: c.jiraIssueKey,
+            jiraIssueSummary: c.jiraIssueSummary,
+            jiraIssueUrl: c.jiraIssueUrl,
           }))}
         />
       )}

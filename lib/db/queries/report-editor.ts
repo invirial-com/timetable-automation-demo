@@ -21,7 +21,7 @@ export async function getReportWithCategories(teammateId: string, month: string)
     where: and(eq(reports.teammateId, teammateId), eq(reports.month, month)),
     with: {
       categories: {
-        orderBy: [reportCategories.source, reportCategories.name],
+        orderBy: [reportCategories.source, reportCategories.name, reportCategories.jiraIssueKey],
       },
     },
   });

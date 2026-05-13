@@ -149,6 +149,9 @@ export const reportCategories = pgTable('report_categories', {
   isActive: boolean('is_active').notNull().default(true),
   source: reportCategorySourceEnum('source').notNull(),
   teamCategoryId: uuid('team_category_id').references(() => teamCategories.id), // Nullable, for team_default categories
+  jiraIssueKey: text('jira_issue_key'), // e.g. "TIM-3", null for non-Jira rows
+  jiraIssueSummary: text('jira_issue_summary'), // e.g. "Planning"
+  jiraIssueUrl: text('jira_issue_url'), // e.g. "https://invirial.atlassian.net/browse/TIM-3"
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

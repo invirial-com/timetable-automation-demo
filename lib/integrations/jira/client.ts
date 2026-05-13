@@ -10,6 +10,7 @@ interface JiraIssueSearchResponse {
   issues: Array<{
     key: string;
     fields: {
+      summary: string;
       project: { key: string; name: string };
     };
   }>;
@@ -74,15 +75,22 @@ function monthRange(month: string): { start: string; endExclusive: string; endIn
   return { start: fmt(start), endExclusive: fmt(endExclusive), endInclusive: fmt(endInclusive) };
 }
 
-async function searchIssuesWithWorklog(accountId: string, month: string): Promise<Array<{ key: string; projectKey: string; projectName: string }>> {
+interface JiraIssueSummary {
+  key: string;
+  summary: string;
+  projectKey: string;
+  projectName: string;
+}
+
+async function searchIssuesWithWorklog(accountId: string, month: string): Promise<JiraIssueSummary[]> {
   const { start, endInclusive } = monthRange(month);
   const jql = `worklogAuthor = "${accountId}" AND worklogDate >= "${start}" AND worklogDate <= "${endInclusive}"`;
-  const issues: Array<{ key: string; projectKey: string; projectName: string }> = [];
+  const issues: JiraIssueSummary[] = [];
   let nextPageToken: string | undefined;
   do {
     const body: Record<string, unknown> = {
       jql,
-      fields: ['project'],
+      fields: ['project', 'summary'],
       maxResults: 100,
     };
     if (nextPageToken) body.nextPageToken = nextPageToken;
@@ -94,6 +102,7 @@ async function searchIssuesWithWorklog(accountId: string, month: string): Promis
     for (const issue of data.issues) {
       issues.push({
         key: issue.key,
+        summary: issue.fields.summary,
         projectKey: issue.fields.project.key,
         projectName: issue.fields.project.name,
       });
@@ -134,24 +143,26 @@ export const realJiraClient: JiraClient = {
     const issues = await searchIssuesWithWorklog(accountId, month);
     if (issues.length === 0) return [];
 
-    const totals = new Map<string, { projectName: string; seconds: number }>();
+    const base = requireEnv('JIRA_BASE_URL').replace(/\/$/, '');
+    const worklogs: JiraWorklog[] = [];
     for (const issue of issues) {
       const seconds = await sumIssueSecondsForAuthor(issue.key, accountId, month);
-      if (seconds === 0) continue;
-      const entry = totals.get(issue.projectKey);
-      if (entry) {
-        entry.seconds += seconds;
-      } else {
-        totals.set(issue.projectKey, { projectName: issue.projectName, seconds });
-      }
+      const hours = Math.round((seconds / 3600) * 10) / 10;
+      if (hours <= 0) continue;
+      worklogs.push({
+        projectKey: issue.projectKey,
+        projectName: issue.projectName,
+        issueKey: issue.key,
+        issueSummary: issue.summary,
+        issueUrl: `${base}/browse/${issue.key}`,
+        hours,
+      });
     }
 
-    return Array.from(totals.entries())
-      .map(([projectKey, { projectName, seconds }]) => ({
-        projectKey,
-        projectName,
-        hours: Math.round((seconds / 3600) * 10) / 10,
-      }))
-      .filter((w) => w.hours > 0);
+    worklogs.sort((a, b) => {
+      if (a.projectKey !== b.projectKey) return a.projectKey.localeCompare(b.projectKey);
+      return a.issueKey.localeCompare(b.issueKey, undefined, { numeric: true });
+    });
+    return worklogs;
   },
 };

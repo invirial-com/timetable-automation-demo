@@ -12,6 +12,9 @@ interface Category {
   hours: number;
   isActive: boolean;
   source: Source;
+  jiraIssueKey?: string | null;
+  jiraIssueSummary?: string | null;
+  jiraIssueUrl?: string | null;
 }
 
 interface ReportEditorProps {
@@ -191,12 +194,15 @@ export function ReportEditor({
         setJiraMessage({ kind: 'error', text: data.error ?? 'Failed to fetch Jira hours' });
         return;
       }
-      const jiraRows: Category[] = data.projects.map((p: { id: string; name: string; hours: number; isActive: boolean; source: Source }) => ({
+      const jiraRows: Category[] = data.issues.map((p: { id: string; name: string; hours: number; isActive: boolean; source: Source; jiraIssueKey: string | null; jiraIssueSummary: string | null; jiraIssueUrl: string | null }) => ({
         id: p.id,
         name: p.name,
         hours: Number(p.hours),
         isActive: p.isActive,
         source: 'jira_project' as const,
+        jiraIssueKey: p.jiraIssueKey,
+        jiraIssueSummary: p.jiraIssueSummary,
+        jiraIssueUrl: p.jiraIssueUrl,
       }));
       setCategories(prev => [...prev.filter(c => c.source !== 'jira_project'), ...jiraRows]);
 
@@ -213,7 +219,7 @@ export function ReportEditor({
       } else {
         setJiraMessage({
           kind: 'info',
-          text: `Pulled ${data.jiraHours}h from Jira across ${jiraRows.length} project${jiraRows.length === 1 ? '' : 's'}. Distributing the remaining ${data.gap}h…`,
+          text: `Pulled ${data.jiraHours}h from Jira across ${jiraRows.length} issue${jiraRows.length === 1 ? '' : 's'}. Distributing the remaining ${data.gap}h…`,
         });
         // Spec section 3: distribution auto-runs after Jira if Jira returned non-zero
         await runDistribute({ silent: true });
@@ -245,12 +251,15 @@ export function ReportEditor({
         setDistMessage({ kind: 'error', text: data.error ?? 'Distribution failed' });
         return;
       }
-      const updated: Category[] = data.categories.map((c: { id: string; name: string; hours: number; isActive: boolean; source: Source }) => ({
+      const updated: Category[] = data.categories.map((c: { id: string; name: string; hours: number; isActive: boolean; source: Source; jiraIssueKey?: string | null; jiraIssueSummary?: string | null; jiraIssueUrl?: string | null }) => ({
         id: c.id,
         name: c.name,
         hours: Number(c.hours),
         isActive: c.isActive,
         source: c.source,
+        jiraIssueKey: c.jiraIssueKey ?? null,
+        jiraIssueSummary: c.jiraIssueSummary ?? null,
+        jiraIssueUrl: c.jiraIssueUrl ?? null,
       }));
       setCategories(updated);
       setDistMessage({
@@ -474,11 +483,37 @@ export function ReportEditor({
                 className={`transition-colors ${cat.isActive ? '' : 'bg-gray-50 opacity-60'}`}
               >
                 <td className="px-5 py-3">
-                  <span className={cat.isActive ? 'text-gray-900' : 'text-gray-400 line-through'}>
-                    {cat.name}
-                  </span>
-                  {cat.source === 'jira_project' && (
-                    <span className="ml-2 text-xs text-blue-500 font-medium">Jira</span>
+                  {cat.source === 'jira_project' ? (
+                    <span className={cat.isActive ? 'text-gray-900' : 'text-gray-400 line-through'}>
+                      <span className="inline-block px-1.5 py-0.5 mr-2 text-[10px] font-mono font-semibold text-blue-700 bg-blue-50 rounded">
+                        {cat.name}
+                      </span>
+                      {cat.jiraIssueKey ? (
+                        cat.jiraIssueUrl ? (
+                          <a
+                            href={cat.jiraIssueUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-gray-900 hover:text-blue-700 hover:underline"
+                          >
+                            <span className="font-mono text-xs text-gray-500">{cat.jiraIssueKey}</span>
+                            <span className="ml-1.5">{cat.jiraIssueSummary}</span>
+                            <span className="ml-1 text-blue-500">↗</span>
+                          </a>
+                        ) : (
+                          <>
+                            <span className="font-mono text-xs text-gray-500">{cat.jiraIssueKey}</span>
+                            <span className="ml-1.5">{cat.jiraIssueSummary}</span>
+                          </>
+                        )
+                      ) : (
+                        <span className="text-xs text-blue-500 font-medium">Jira</span>
+                      )}
+                    </span>
+                  ) : (
+                    <span className={cat.isActive ? 'text-gray-900' : 'text-gray-400 line-through'}>
+                      {cat.name}
+                    </span>
                   )}
                 </td>
                 <td className="px-5 py-3 text-right">

@@ -37,8 +37,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ report
     );
   }
 
-  // Aggregate to one decimal place and drop zero-hour projects
-  const projects = worklogs
+  // Round to one decimal place and drop zero-hour issues
+  const issues = worklogs
     .map(w => ({ ...w, hours: roundOneDecimal(w.hours) }))
     .filter(w => w.hours > 0);
 
@@ -48,16 +48,19 @@ export async function POST(_req: Request, { params }: { params: Promise<{ report
       .where(
         and(eq(reportCategories.reportId, reportId), eq(reportCategories.source, 'jira_project'))
       );
-    if (projects.length === 0) return [];
+    if (issues.length === 0) return [];
     return tx
       .insert(reportCategories)
       .values(
-        projects.map(p => ({
+        issues.map(i => ({
           reportId,
-          name: p.projectKey,
-          hours: p.hours,
+          name: i.projectKey,
+          hours: i.hours,
           isActive: true,
           source: 'jira_project' as const,
+          jiraIssueKey: i.issueKey,
+          jiraIssueSummary: i.issueSummary,
+          jiraIssueUrl: i.issueUrl,
         }))
       )
       .returning();
@@ -69,7 +72,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ report
   return NextResponse.json({
     jiraHours,
     gap,
-    projects: inserted,
+    issues: inserted,
     overTotal: jiraHours > report.totalHours,
   });
 }

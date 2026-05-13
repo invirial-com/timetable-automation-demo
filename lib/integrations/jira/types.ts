@@ -1,6 +1,9 @@
 export interface JiraWorklog {
   projectKey: string;
   projectName: string;
+  issueKey: string;
+  issueSummary: string;
+  issueUrl: string;
   hours: number;
 }
 
