@@ -3,14 +3,16 @@
 import { signIn } from 'next-auth/react';
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { ALLOWED_DOMAIN, emailFromLocalpart } from '@/lib/auth/email';
+import { EmailInput, INVIRIAL_ONLY } from '@/components/auth/email-input';
+import { emailFromLocalpart, ALLOWED_DOMAIN } from '@/lib/auth/email';
 
 type Step = 'credentials' | 'otp';
 
 export function LoginForm() {
   const router = useRouter();
   const [step, setStep] = useState<Step>('credentials');
-  const [localpart, setLocalpart] = useState('');
+  const [emailValue, setEmailValue] = useState('');
+  const [domainHint, setDomainHint] = useState('');
   const [password, setPassword] = useState('');
   const [ticket, setTicket] = useState('');
   const [maskedEmail, setMaskedEmail] = useState('');
@@ -30,10 +32,11 @@ export function LoginForm() {
     setError('');
     setInfo('');
     try {
+      const email = INVIRIAL_ONLY ? emailFromLocalpart(emailValue) : emailValue;
       const res = await fetch('/api/auth/login-init', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: emailFromLocalpart(localpart), password }),
+        body: JSON.stringify({ email, password }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -145,21 +148,17 @@ export function LoginForm() {
         <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1.5">
           Email
         </label>
-        <div className="flex rounded-lg border border-gray-300 overflow-hidden focus-within:ring-2 focus-within:ring-indigo-500">
-          <input
-            id="email"
-            type="text"
-            value={localpart}
-            onChange={e => setLocalpart(e.target.value.replace(/\s/g, ''))}
-            className="flex-1 px-3 py-2 text-sm focus:outline-none"
-            placeholder="firstname.lastname"
-            autoComplete="username"
-            required
-          />
-          <span className="px-3 py-2 text-sm bg-gray-50 text-gray-500 border-l border-gray-300 select-none">
-            @{ALLOWED_DOMAIN}
-          </span>
-        </div>
+        <EmailInput
+          id="email"
+          value={emailValue}
+          onChange={v => {
+            setEmailValue(v);
+            setDomainHint('');
+          }}
+          onDomainMismatch={() => setDomainHint(`Only @${ALLOWED_DOMAIN} addresses are allowed.`)}
+          required
+        />
+        {domainHint && <p className="mt-1 text-xs text-amber-600">{domainHint}</p>}
       </div>
       <div>
         <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1.5">
@@ -178,7 +177,7 @@ export function LoginForm() {
       {error && <p className="text-sm text-red-600">{error}</p>}
       <button
         type="submit"
-        disabled={loading || !localpart || !password}
+        disabled={loading || !emailValue || !password}
         className="w-full bg-indigo-600 text-white py-2 px-4 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
       >
         {loading ? 'Sending code…' : 'Continue'}

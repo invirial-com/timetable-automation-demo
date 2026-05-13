@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getUserByEmail } from '@/lib/db/queries/users';
 import { verifyPassword } from '@/lib/auth/passwords';
-import { isAllowedDomain, normalizeEmail } from '@/lib/auth/email';
+import { resolveSubmittedEmail } from '@/lib/auth/email';
 import { countRecentOtps, issueOtp, OTP_RESEND_MAX, OTP_TTL_MINUTES } from '@/lib/db/queries/otps';
 import { issueLoginTicket } from '@/lib/auth/login-tickets';
 import { sendMail } from '@/lib/email/smtp';
@@ -23,12 +23,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid request.', code: 'BAD_REQUEST' }, { status: 400 });
   }
 
-  const email = normalizeEmail(parsed.email);
-  if (!isAllowedDomain(email)) {
+  const resolved = resolveSubmittedEmail(parsed.email);
+  if ('error' in resolved) {
     return NextResponse.json(GENERIC_ERROR, { status: 401 });
   }
 
-  const user = await getUserByEmail(email);
+  const user = await getUserByEmail(resolved.email);
   if (!user) {
     return NextResponse.json(GENERIC_ERROR, { status: 401 });
   }

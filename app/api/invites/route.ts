@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { ALLOWED_DOMAIN, emailFromLocalpart, isAllowedDomain, normalizeEmail } from '@/lib/auth/email';
+import { resolveSubmittedEmail } from '@/lib/auth/email';
 import { createInvite, listInvitesByUser } from '@/lib/db/queries/invites';
 import { getUserByEmail, getUserById } from '@/lib/db/queries/users';
 import { sendMail } from '@/lib/email/smtp';
 import { inviteEmail } from '@/lib/email/templates';
 
 const Body = z.object({
-  localpart: z.string().min(1).max(64),
+  email: z.string().min(1).max(254),
 });
 
 export async function GET() {
@@ -42,21 +42,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid request.', code: 'BAD_REQUEST' }, { status: 400 });
   }
 
-  const cleaned = parsed.localpart.trim().toLowerCase().replace(/\s/g, '');
-  if (!/^[a-z0-9._+-]+$/.test(cleaned)) {
+  const resolved = resolveSubmittedEmail(parsed.email);
+  if ('error' in resolved) {
     return NextResponse.json(
-      { error: 'Invalid email username.', code: 'BAD_LOCALPART' },
+      { error: resolved.error, code: 'BAD_EMAIL' },
       { status: 400 }
     );
   }
-
-  const email = normalizeEmail(emailFromLocalpart(cleaned));
-  if (!isAllowedDomain(email)) {
-    return NextResponse.json(
-      { error: `Email must be @${ALLOWED_DOMAIN}.`, code: 'BAD_DOMAIN' },
-      { status: 400 }
-    );
-  }
+  const email = resolved.email;
 
   const existing = await getUserByEmail(email);
   if (existing) {
