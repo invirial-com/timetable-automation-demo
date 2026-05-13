@@ -177,14 +177,16 @@ MOCK_INTEGRATIONS=true       # Use all mocks (development)
 MOCK_INTEGRATIONS=false      # Use real APIs (production)
 ```
 
-Each integration (e.g., `lib/integrations/jira/index.ts`) exports the active client:
+Each mock-capable integration (e.g., `lib/integrations/sheets/index.ts`) exports the active client:
 ```ts
-export const jiraClient = process.env.MOCK_INTEGRATIONS === 'true'
-  ? mockJiraClient
-  : realJiraClient;
+export const sheetsClient = process.env.MOCK_INTEGRATIONS === 'true'
+  ? mockSheetsClient
+  : realSheetsClient;
 ```
 
 Swapping to real APIs: Implement `client.ts` and update the selector in `index.ts`. No routing changes needed.
+
+**Jira is real-only** — the mock was removed once `realJiraClient` was implemented and verified against `invirial.atlassian.net`. `MOCK_INTEGRATIONS` no longer affects Jira.
 
 ---
 
@@ -328,7 +330,7 @@ Don't implement these; they're explicitly v2+:
 
 ### Phase 5 (Integrations — next)
 
-- `lib/integrations/jira/mock.ts` — already stubbed; wire to "Fetch Jira" button on report screen
+- `lib/integrations/jira/client.ts` — real Jira Cloud client; wired to "Fetch Jira" button on report screen
 - `app/api/reports/[reportId]/jira/route.ts` — POST fetch Jira hours → write jira_project categories
 - `app/api/reports/[reportId]/distribute/route.ts` — POST LLM distribute → fill non-Jira categories
 - `components/report/jira-section.tsx` — Fetch Jira button + locked Jira category rows
@@ -379,8 +381,9 @@ Edit `lib/ai/prompts.ts`. All providers use the same prompt.
 2. Run `npx drizzle-kit generate && npx drizzle-kit migrate`
 3. Update type in `types/index.ts` if needed
 
-### Test Jira Mock Data
-Edit `lib/integrations/jira/mock.ts` to return different worklog values. Restart dev server.
+### Test Jira Fetch
+
+Log time in Jira against a project visible to `JIRA_SERVICE_EMAIL`, then trigger "Fetch Jira hours" on the report screen. The real client lives in `lib/integrations/jira/client.ts`.
 
 ---
 
@@ -397,7 +400,7 @@ Edit `lib/integrations/jira/mock.ts` to return different worklog values. Restart
 ## Known Limitations (v1)
 
 - Mock auth doesn't persist across sessions (local only)
-- Mock Jira returns static fixture data (configurable in code)
+- Jira integration uses the real Atlassian API; ensure `JIRA_*` env vars are set
 - No rate limiting on API endpoints
 - PDF export is synchronous (no queue)
 - Sheets export is stubbed (returns mock URL)
