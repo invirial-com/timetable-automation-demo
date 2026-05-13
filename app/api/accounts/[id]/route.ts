@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { getUserById, setUserDisabled } from '@/lib/db/queries/users';
+import { getDescendantUserIds, getUserById, setUserDisabled } from '@/lib/db/queries/users';
 
 const Body = z.object({ disabled: z.boolean() });
 
@@ -36,9 +36,10 @@ export async function PATCH(
     return NextResponse.json({ error: 'Account not found.', code: 'NOT_FOUND' }, { status: 404 });
   }
 
-  if (target.invitedByUserId !== session.user.id) {
+  const manageable = await getDescendantUserIds(session.user.id);
+  if (!manageable.includes(id)) {
     return NextResponse.json(
-      { error: 'You can only manage accounts you invited.', code: 'FORBIDDEN' },
+      { error: 'You can only manage accounts in your invitation chain.', code: 'FORBIDDEN' },
       { status: 403 }
     );
   }

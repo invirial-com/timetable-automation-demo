@@ -18,11 +18,14 @@ function fmt(iso: string | null) {
 
 export function AccountsClient({
   currentUserId,
+  manageableIds,
   initialAccounts,
 }: {
   currentUserId: string;
+  manageableIds: string[];
   initialAccounts: Account[];
 }) {
+  const manageable = new Set(manageableIds);
   const [accounts, setAccounts] = useState<Account[]>(initialAccounts);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -76,13 +79,13 @@ export function AccountsClient({
           <tbody>
             {accounts.map(a => {
               const isSelf = a.id === currentUserId;
-              const isMine = a.invitedByUserId === currentUserId;
+              const isMine = manageable.has(a.id);
               const isDisabled = !!a.disabledAt;
               const canManage = !isSelf && isMine;
               const reason = isSelf
                 ? 'You cannot change your own status'
                 : !isMine
-                  ? 'Only the inviter can manage this account'
+                  ? 'Only accounts in your invitation chain can be managed'
                   : '';
 
               return (
