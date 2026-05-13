@@ -5,22 +5,17 @@ import { createUser, getUserByEmail } from '@/lib/db/queries/users';
 import { hashPassword, validatePasswordStrength } from '@/lib/auth/passwords';
 import { isAllowedDomain } from '@/lib/auth/email';
 
-const PreviewBody = z.object({ token: z.string().min(8) });
+const Body = z.object({
+  token: z.string().min(8),
+  name: z.string().min(1).max(120).optional(),
+  password: z.string().min(1).max(256).optional(),
+});
 
-// GET-style preview: client posts the token to fetch the invited email shown readonly on the form.
+// Client posts {token} to preview the invited email, then {token, name, password} to finalize.
 export async function POST(req: NextRequest) {
   let parsed;
   try {
-    parsed = z
-      .union([
-        PreviewBody,
-        z.object({
-          token: z.string().min(8),
-          name: z.string().min(1).max(120),
-          password: z.string().min(1).max(256),
-        }),
-      ])
-      .parse(await req.json());
+    parsed = Body.parse(await req.json());
   } catch {
     return NextResponse.json({ error: 'Invalid request.', code: 'BAD_REQUEST' }, { status: 400 });
   }
@@ -39,8 +34,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Preview mode (just token): return the invited email
-  if (!('name' in parsed)) {
+  // Preview mode: return the invited email so the form can show it readonly.
+  if (!parsed.name || !parsed.password) {
     return NextResponse.json({ email: invite.email });
   }
 
