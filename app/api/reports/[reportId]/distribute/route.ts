@@ -81,6 +81,30 @@ export async function POST(_req: Request, { params }: { params: Promise<{ report
     if (!handledIds.has(c.id)) updates.push({ id: c.id, hours: 0 });
   }
 
+  // LLMs sometimes return hours that don't sum to gapHours even with strict prompts
+  // and JSON schemas. Rescale to guarantee the gap is filled exactly — otherwise
+  // the UI sits below totalHours and the report can't be saved.
+  const sumOut = roundOneDecimal(updates.reduce((s, u) => s + u.hours, 0));
+  if (Math.abs(sumOut - gapHours) > 0.05) {
+    if (sumOut > 0.05) {
+      const scale = gapHours / sumOut;
+      for (const u of updates) u.hours = roundOneDecimal(u.hours * scale);
+    } else {
+      // LLM returned all zeros — fall back to equal split.
+      const each = roundOneDecimal(gapHours / updates.length);
+      for (const u of updates) u.hours = each;
+    }
+    // Absorb rounding drift on the largest entry so the total is exact.
+    const drift = roundOneDecimal(
+      gapHours - updates.reduce((s, u) => s + u.hours, 0)
+    );
+    if (Math.abs(drift) > 0.05 && updates.length > 0) {
+      let largest = updates[0];
+      for (const u of updates) if (u.hours > largest.hours) largest = u;
+      largest.hours = Math.max(0, roundOneDecimal(largest.hours + drift));
+    }
+  }
+
   await db.transaction(async tx => {
     await Promise.all(
       updates.map(u =>

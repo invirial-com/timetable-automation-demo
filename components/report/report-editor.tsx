@@ -213,12 +213,23 @@ export function ReportEditor({
           text: `Jira shows ${data.jiraHours}h logged, monthly total is ${totalHours}h. Adjust monthly hours, override Jira values, or deactivate a Jira category to continue.`,
         });
       } else {
+        // Show a transient "pulling + distributing" status while the auto-distribute runs.
+        // On success we collapse both into a single merged banner; on failure we keep
+        // the Jira context and surface the distribute error separately.
+        const issueLabel = `${jiraRows.length} issue${jiraRows.length === 1 ? '' : 's'}`;
         setJiraMessage({
           kind: 'info',
-          text: `Pulled ${data.jiraHours}h from Jira across ${jiraRows.length} issue${jiraRows.length === 1 ? '' : 's'}. Distributing the remaining ${data.gap}h…`,
+          text: `Pulled ${data.jiraHours}h from Jira across ${issueLabel}. Distributing the remaining ${data.gap}h…`,
         });
         // Spec section 3: distribution auto-runs after Jira if Jira returned non-zero
-        await runDistribute({ silent: true });
+        const distResult = await runDistribute({ silent: true });
+        if (distResult.ok) {
+          setJiraMessage(null);
+          setDistMessage({
+            kind: 'info',
+            text: `Pulled ${data.jiraHours}h from Jira across ${issueLabel}; distributed remaining ${distResult.gapHours}h across ${distResult.activeCount} categories.`,
+          });
+        }
       }
     } catch (err) {
       setJiraMessage({
@@ -230,7 +241,11 @@ export function ReportEditor({
     }
   }
 
-  async function runDistribute({ silent = false } = {}) {
+  type DistributeResult =
+    | { ok: true; gapHours: number; activeCount: number }
+    | { ok: false };
+
+  async function runDistribute({ silent = false } = {}): Promise<DistributeResult> {
     setDistLoading(true);
     if (!silent) setDistMessage(null);
     try {
@@ -245,7 +260,7 @@ export function ReportEditor({
       const data = await res.json();
       if (!res.ok) {
         setDistMessage({ kind: 'error', text: data.error ?? 'Distribution failed' });
-        return;
+        return { ok: false };
       }
       const updated: Category[] = data.categories.map((c: { id: string; name: string; hours: number; isActive: boolean; source: Source; jiraIssueKey?: string | null; jiraIssueSummary?: string | null; jiraIssueUrl?: string | null }) => ({
         id: c.id,
@@ -258,15 +273,18 @@ export function ReportEditor({
         jiraIssueUrl: c.jiraIssueUrl ?? null,
       }));
       setCategories(updated);
+      const activeCount = updated.filter(c => c.source !== 'jira_project' && c.isActive).length;
       setDistMessage({
         kind: 'info',
-        text: `Distributed ${data.gapHours}h across ${updated.filter(c => c.source !== 'jira_project' && c.isActive).length} active categories.`,
+        text: `Distributed ${data.gapHours}h across ${activeCount} active categories.`,
       });
+      return { ok: true, gapHours: data.gapHours, activeCount };
     } catch (err) {
       setDistMessage({
         kind: 'error',
         text: err instanceof Error ? err.message : 'Distribution failed',
       });
+      return { ok: false };
     } finally {
       setDistLoading(false);
     }
