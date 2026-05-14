@@ -264,16 +264,36 @@ npm run dev
 Open http://localhost:3000/login
 
 ### Database Migrations
+
 ```bash
 # Generate migration from schema changes
 npx drizzle-kit generate
 
-# Apply migrations
-npx drizzle-kit migrate
+# Apply migrations locally (reads .env.local)
+npm run db:migrate
 
 # View schema in browser
 npx drizzle-kit studio
 ```
+
+**Production migrations (Vercel deploys do NOT run them automatically):**
+
+1. Create `.env.production` locally (gitignored) with the **direct** (non-pooled) `DATABASE_URL` for the prod DB. PgBouncer / transaction-pooled URLs break `drizzle-kit migrate`.
+2. Generate + commit migrations:
+
+   ```bash
+   npx drizzle-kit generate
+   git add drizzle/ && git commit -m "..."
+   ```
+
+3. Run migrations against prod **before** pushing the code that depends on them:
+
+   ```bash
+   npm run db:migrate:prod
+   ```
+
+   The script prints the redacted URL and waits for you to type `migrate` to confirm. Override the file with `ENV_FILE=.env.staging npm run db:migrate:prod` if you have multiple environments.
+4. Push the code so Vercel picks it up.
 
 ### Seed Data
 ```bash
