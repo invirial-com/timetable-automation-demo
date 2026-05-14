@@ -1,9 +1,9 @@
 # TimeTable — Project Guide for Claude Code
 
 ## Overview
-TimeTable is an internal web app that automates monthly timesheet reporting. Managers select teammates, pull real project hours from Jira, use LLM to distribute remaining hours across categories, review, and export as PDF or Google Sheets.
+TimeTable is an internal web app that automates monthly timesheet reporting. Managers select teammates, pull real project hours from Jira, use LLM to distribute remaining hours across categories, review, and export as PDF.
 
-**Status**: Phase F (PDF + Sheets export) complete. Next: Phase G (production integrations).
+**Status**: Ready for v1 production deployment (pending env-var provisioning). Email/password + invitation auth is the launch auth model. Google SSO and Google Sheets/Drive export were descoped from v1 (2026-05-14) — see the "v1 descoped" section below.
 
 > Re-plan v1 in progress (see `.claude/plans/we-have-specs-in-iridescent-harp.md`). Phases A–G replace the original Phase 5/6 plan to fully implement spec section 3 (Jira fetch + LLM distribute + auto-rebalance), section 6 (LLM details), section 7 (export), and section 8 (production auth/integrations).
 >
@@ -53,8 +53,16 @@ npm run dev
 - ✅ Phase C: Jira fetch flow — `POST /api/reports/[reportId]/jira` loads the report's teammate, calls `jiraClient.getWorklogs(email, month)` (mock or real per `MOCK_INTEGRATIONS`), rounds hours to one decimal, drops zero-hour projects, and atomically replaces all `source='jira_project'` rows for the report. Response: `{ jiraHours, gap, projects, overTotal }`. Editor has a "Fetch Jira hours" button + banner area that shows info/warn/error states (zero hours, over-total warning, project pull summary).
 - ✅ Phase D: LLM distribute flow — `POST /api/reports/[reportId]/distribute` loads the report, computes `gapHours = totalHours − sum(jira active)`, rejects when gap < 0 or no active non-Jira categories, calls `distribute()` (provider per `LLM_PROVIDER`), maps results back to category IDs by name (case-insensitive), zeros any dropped categories, writes inside a transaction. Anthropic provider upgraded to `submit_distribution` tool-use; Gemini upgraded to `responseSchema` — both deliver guaranteed structured output, replacing regex extraction. Default Gemini model is `gemini-2.5-flash`. Editor auto-triggers distribute after a non-zero Jira fetch; shows "Generate distribution" when nothing has been distributed yet; shows "Re-run distribution" (with confirm dialog) once non-Jira hours exist. Verified end-to-end against Gemini: sum equals gap, all one-decimal.
 - ✅ Phase E: Inline editing + validation — editor has a `rebalance()` helper that proportionally adjusts other active non-Jira rows on every edit so `sum(active) = totalHours` (equal split when others are all zero, rounding drift absorbed by largest entry). Jira rows are never touched by rebalance; a per-row **Override** toggle (session-only, not persisted) flips Jira values into editable inputs that themselves trigger non-Jira rebalance. Persistent amber banner shows when `sum(active Jira) > totalHours`. Save is disabled until `|activeSum − totalHours| ≤ 0.05` and Jira is not over-total. `PATCH /api/reports/[reportId]` no longer trusts a client-supplied status — it reads the latest category sums in a transaction and recomputes Done/To Do server-side. Client save is now sequential (PUT categories → PATCH report) so the recompute sees the latest state.
-- ✅ Phase F: Export — `GET /api/reports/[reportId]/export/pdf` renders an A4 PDF with `@react-pdf/renderer` (`lib/export/pdf.tsx`), showing teammate/team/month header, monthly hours + status badge, and a sorted (Jira → team default → custom) one-decimal hours table with total row and generated-at footer; returns `application/pdf` with a slugged filename. `POST /api/reports/[reportId]/export/sheets` requires the report to be `Done` (else 400 NOT_DONE), calls `sheetsClient.createAndShare(...)` (mock returns a fake Google Sheets URL per `MOCK_INTEGRATIONS`), and returns `{ url }` or 502 SHEETS_FAILED on integration error. Report editor shows an Export section gated by `status === 'Done' && !dirty && !saving` with Download PDF link, Export to Google Sheets button, success banner with "Open sheet" link, and disabled-reason tooltip when not exportable. Verified end-to-end: PDF download produces a valid 1-page PDF, Sheets POST returns the mock URL.
-- 🔜 Phase G: Production Google SSO + real Jira Cloud + real Sheets/Drive + Teamate→Teammate typo fixes
+- ✅ Phase F: Export — `GET /api/reports/[reportId]/export/pdf` renders an A4 PDF with `@react-pdf/renderer` (`lib/export/pdf.tsx`), showing teammate/team/month header, monthly hours + status badge, and a sorted (Jira → team default → custom) one-decimal hours table with total row and generated-at footer; returns `application/pdf` with a slugged filename. Report editor shows an Export section gated by `status === 'Done' && !dirty && !saving` with a Download PDF link and a disabled-reason tooltip when not exportable. (A `POST /api/reports/[reportId]/export/sheets` route and `sheetsClient` stub remain in the codebase but the UI button has been removed — Sheets export is descoped from v1.)
+- ✅ Phase G (descoped scope): Real Jira Cloud client is live (`lib/integrations/jira/client.ts`); auth is real (email/password OTP + invitations, see `lib/auth.ts`). Google SSO and Sheets/Drive integrations are explicitly **out of scope for v1**.
+
+### v1 descoped (do not propose adding back without confirming)
+
+Decided 2026-05-14, after the email/password + invitation auth flow and PDF export were judged sufficient for the internal audience:
+
+- **Google SSO** — not needed for v1. `lib/auth.ts` uses an OTP credentials provider backed by user invitations. Do not propose adding NextAuth Google provider or `GOOGLE_CLIENT_ID/SECRET`/`GOOGLE_WORKSPACE_DOMAIN` env vars.
+- **Google Sheets / Drive export** — UI button removed from the report editor. The `/api/reports/[reportId]/export/sheets` route and `sheetsClient` are dead code kept in place in case a future version re-enables them; do not wire a real Drive client without product confirmation.
+- **Teamate→Teammate typo cleanup** — cosmetic, deferred.
 
 ---
 
@@ -399,8 +407,8 @@ Log time in Jira against a project visible to `JIRA_SERVICE_EMAIL`, then trigger
 
 ## Known Limitations (v1)
 
-- Mock auth doesn't persist across sessions (local only)
+- Auth is email/password OTP + invitations (no SSO); Google SSO is descoped from v1
 - Jira integration uses the real Atlassian API; ensure `JIRA_*` env vars are set
 - No rate limiting on API endpoints
 - PDF export is synchronous (no queue)
-- Sheets export is stubbed (returns mock URL)
+- Google Sheets export is descoped from v1 — UI hidden; backend stub left in place

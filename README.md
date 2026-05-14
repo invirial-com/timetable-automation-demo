@@ -1,6 +1,6 @@
 # TimeTable
 
-Internal web app for automated monthly timesheet reporting. Managers pull Jira project hours, use an LLM to distribute remaining hours across categories, review inline, and export as PDF or Google Sheets.
+Internal web app for automated monthly timesheet reporting. Managers pull Jira project hours, use an LLM to distribute remaining hours across categories, review inline, and export as PDF.
 
 ## Quick Start
 
@@ -21,7 +21,7 @@ npm run dev
 # → http://localhost:3000
 ```
 
-Sign in as one of the seeded managers (Alice, Bob, or Carol) — no password required in local mode.
+Sign in with the email/password OTP flow. Users are created via invitations (see `lib/auth/`); the seed script provisions an initial admin account.
 
 ## Stack
 
@@ -31,7 +31,7 @@ Sign in as one of the seeded managers (Alice, Bob, or Carol) — no password req
 | Styling | Tailwind CSS v4 |
 | Database | Postgres via Docker (local) / Vercel Postgres (prod) |
 | ORM | Drizzle ORM |
-| Auth | NextAuth v4 — mock credentials locally, Google SSO in prod |
+| Auth | NextAuth v4 — email/password OTP + invitations (Google SSO descoped from v1) |
 | LLM | Anthropic / OpenAI / Gemini (switch via `LLM_PROVIDER` env var) |
 | PDF | @react-pdf/renderer (server-side) |
 
@@ -42,9 +42,12 @@ Sign in as one of the seeded managers (Alice, Bob, or Carol) — no password req
 - ✅ Phase 2 — Teams CRUD: teams, categories, teammates management
 - ✅ Phase 3 — Dashboard: teammate list, month picker, team filter, status badges
 - ✅ Phase 4 — Report Screen: start report, inline editing, active/inactive toggle, custom categories, auto-Done on save
-- 🔜 Phase 5 — Integrations: Jira fetch button, LLM distribution, re-run with overwrite confirmation
-- 🔜 Phase 5 — Integrations: real Jira fetch, LLM distribute endpoint
-- 🔜 Phase 6 — Export: PDF download, Google Sheets stub
+- ✅ Phases A–F (v1 re-plan) — decimal hours, previous-report inheritance, Jira fetch, LLM distribute, inline rebalance/validation, PDF export
+- ✅ Auth — email/password OTP + invitation flow
+- ✅ Jira — real Atlassian Cloud client wired to "Fetch Jira hours"
+- 🚫 Descoped from v1: Google SSO, Google Sheets/Drive export
+
+**Status:** ready for v1 production deployment (pending env-var provisioning).
 
 ## Key Environment Variables
 
@@ -54,7 +57,10 @@ NEXTAUTH_SECRET=...
 NEXTAUTH_URL=http://localhost:3000
 LLM_PROVIDER=anthropic          # anthropic | openai | gemini
 ANTHROPIC_API_KEY=...
-MOCK_INTEGRATIONS=true          # true = mocks, false = real APIs
+JIRA_BASE_URL=https://your-org.atlassian.net
+JIRA_SERVICE_EMAIL=...
+JIRA_API_TOKEN=...
+MOCK_INTEGRATIONS=false         # Jira is real-only; other integrations honor this flag
 ```
 
 See `.env.local.example` for the full list.
