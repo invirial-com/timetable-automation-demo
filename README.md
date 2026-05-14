@@ -11,17 +11,22 @@ docker compose up -d
 # Install dependencies
 npm install
 
-# Apply migrations & seed
+# Apply migrations & seed (teams, teammates, sample reports)
 set -a && source .env.local && set +a
 npx drizzle-kit migrate
 npx tsx scripts/seed.ts
+
+# Create your first login user (email must be @invirial.com)
+npx tsx scripts/create-user.ts you@invirial.com "Your Name" 'your-password'
+# Or run with no args for an interactive prompt:
+#   npx tsx scripts/create-user.ts
 
 # Run dev server
 npm run dev
 # → http://localhost:3000
 ```
 
-Sign in with the email/password OTP flow. Users are created via invitations (see `lib/auth/`); the seed script provisions an initial admin account.
+Sign in at `/login` with the email/password you just created. After the initial user is in, additional users are added through the in-app **invitations** flow (no further CLI needed).
 
 ## Stack
 

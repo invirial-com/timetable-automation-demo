@@ -30,8 +30,13 @@ npm install
 set -a && source .env.local && set +a
 npx drizzle-kit migrate
 
-# Seed sample data
+# Seed sample data (teams, teammates, sample reports — NOT login users)
 npx tsx scripts/seed.ts
+
+# Create your first login user (email must be @invirial.com)
+npx tsx scripts/create-user.ts you@invirial.com "Your Name" 'your-password'
+# Or run with no args for an interactive prompt.
+# Further users are added via the in-app invitations flow.
 
 # Start dev server
 npm run dev
@@ -86,7 +91,7 @@ Decided 2026-05-14, after the email/password + invitation auth flow and PDF expo
 ```
 app/                          # Next.js App Router pages
 ├── (public)/                 # Unauthenticated routes (route group — parens stripped from URL)
-│   └── login/page.tsx        # Mock login (manager select form)
+│   └── login/page.tsx        # Email/password login (OTP-based)
 ├── (protected)/              # Authenticated routes (guarded by proxy.ts)
 │   ├── layout.tsx            # Auth guard + sidebar nav
 │   ├── dashboard/page.tsx    # Teammate list + month picker (Phase 3)
@@ -215,17 +220,16 @@ All providers use the **same prompt** and **same output schema**. Implementation
 
 ## Authentication Flow
 
-### Local (v1 — now)
 1. User lands on `/login` (unprotected route)
-2. Form shows list of seeded managers (no password)
-3. Select manager → session created
+2. Submits email + password — server verifies and issues a short-lived OTP via email
+3. User enters the OTP code → session created (NextAuth JWT strategy)
 4. Redirected to `/dashboard` (protected)
 5. `proxy.ts` guards `/dashboard`, `/teams`, `/reports` routes
+6. The first user is bootstrapped via `scripts/create-user.ts`; subsequent users are added through the in-app invitation flow
+7. Email domain is restricted to `@invirial.com` (see `lib/auth/email.ts`)
+8. Disabled users are kicked out on next request (the JWT callback re-checks `users.disabledAt`)
 
-### Production (v2 — coming)
-- Swap `lib/auth.ts` to use NextAuth Google provider
-- Session shape stays the same: `{ user: { id, name, email, role } }`
-- No route/guard logic changes needed
+Google SSO is **descoped from v1** — see the "v1 descoped" section above. Do not propose swapping in a Google provider without product confirmation.
 
 ---
 
@@ -307,9 +311,11 @@ Don't implement these; they're explicitly v2+:
 
 ### Phase 1 (Auth + Shell) ✅
 
-- `lib/auth.ts` — NextAuth config with mock credentials provider
-- `app/(public)/login/page.tsx` — manager select form
+- `lib/auth.ts` — NextAuth config (email/password OTP credentials provider)
+- `lib/auth/` — login tickets, OTP, email domain, password hashing
+- `app/(public)/login/page.tsx` — email/password login form
 - `app/(protected)/layout.tsx` — auth guard + nav shell
+- `scripts/create-user.ts` — bootstrap the first login user
 - `proxy.ts` — route protection (Next.js 16)
 
 ### Phase 2 (Teams CRUD) ✅
