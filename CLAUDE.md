@@ -137,30 +137,29 @@ proxy.ts                      # Route protection (Next.js 16: was middleware.ts)
 
 ## Environment Variables
 
-### Required for Local Dev
+### Required
+
 ```
 DATABASE_URL                  # Postgres connection
-NEXTAUTH_SECRET               # NextAuth session key
+NEXTAUTH_SECRET               # NextAuth session/JWT key + login-ticket HMAC
 NEXTAUTH_URL                  # Auth callback URL
 LLM_PROVIDER                  # anthropic | openai | gemini
-ANTHROPIC_API_KEY            # If using Anthropic
-OPENAI_API_KEY               # If using OpenAI
-GEMINI_API_KEY               # If using Gemini
-MOCK_INTEGRATIONS            # true = use mocks, false = real APIs
-```
-
-### Optional (real integrations later)
-```
-GOOGLE_CLIENT_ID              # For Google SSO
-GOOGLE_CLIENT_SECRET
-GOOGLE_WORKSPACE_DOMAIN       # Company domain (e.g., company.com)
-GOOGLE_DRIVE_EXPORT_FOLDER_ID # For Sheets export
-JIRA_BASE_URL                 # For Jira fetch
+ANTHROPIC_API_KEY             # Required if LLM_PROVIDER=anthropic
+OPENAI_API_KEY                # Required if LLM_PROVIDER=openai
+GEMINI_API_KEY                # Required if LLM_PROVIDER=gemini
+JIRA_BASE_URL                 # Jira is real-only — always required
 JIRA_SERVICE_EMAIL
 JIRA_API_TOKEN
+SMTP_HOST                     # Login OTP + invitation delivery (defaults to smtp.gmail.com)
+SMTP_PORT                     # Defaults to 465
+SMTP_SECURE                   # Defaults to "true"
+SMTP_USER
+SMTP_APP_PASSWORD             # Or SMTP_PASSWORD as an alias
+EMAIL_FROM                    # Falls back to SMTP_USER if unset
+MOCK_INTEGRATIONS             # false in prod (Jira ignores this flag)
 ```
 
-**See `.env.local.example` for full list.**
+**See `.env.local.example` for the full list with sample values.**
 
 ---
 
