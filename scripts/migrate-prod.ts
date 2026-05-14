@@ -3,6 +3,7 @@ import path from 'node:path';
 import readline from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 import { spawnSync } from 'node:child_process';
+import postgres from 'postgres';
 
 function parseEnvLine(line: string): [string, string] | null {
   const trimmed = line.trim();
@@ -43,6 +44,33 @@ function redactUrl(url: string): string {
   }
 }
 
+function countLocalMigrations(): number {
+  // Drizzle records one entry per migration in drizzle/meta/_journal.json.
+  const journalPath = path.resolve(process.cwd(), 'drizzle/meta/_journal.json');
+  if (!fs.existsSync(journalPath)) return 0;
+  const journal = JSON.parse(fs.readFileSync(journalPath, 'utf8')) as { entries?: unknown[] };
+  return Array.isArray(journal.entries) ? journal.entries.length : 0;
+}
+
+async function countAppliedMigrations(dbUrl: string): Promise<number | null> {
+  // Returns null if the table doesn't exist yet (fresh database).
+  const sql = postgres(dbUrl, { max: 1, idle_timeout: 5 });
+  try {
+    const rows = await sql<{ count: string }[]>`
+      SELECT COUNT(*)::text AS count
+      FROM drizzle.__drizzle_migrations
+    `;
+    return Number(rows[0].count);
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    // 42P01 = undefined_table, 3F000 = invalid_schema_name
+    if (code === '42P01' || code === '3F000') return null;
+    throw err;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
 async function main() {
   const envFile = process.env.ENV_FILE || '.env.production';
   const env = loadEnvFile(envFile);
@@ -52,9 +80,12 @@ async function main() {
     throw new Error(`${envFile} is missing DATABASE_URL`);
   }
 
+  const localCount = countLocalMigrations();
+
   console.log(`\nAbout to run drizzle-kit migrate against:`);
   console.log(`  env file:     ${envFile}`);
-  console.log(`  DATABASE_URL: ${redactUrl(dbUrl)}\n`);
+  console.log(`  DATABASE_URL: ${redactUrl(dbUrl)}`);
+  console.log(`  migrations on disk: ${localCount}\n`);
   console.log(
     'Tip: this should be the DIRECT (non-pooled) connection string.\n' +
       'PgBouncer / transaction-pooled URLs break drizzle-kit migrate.\n',
@@ -69,12 +100,34 @@ async function main() {
     process.exit(1);
   }
 
+  const before = await countAppliedMigrations(dbUrl);
+  console.log(
+    `\nAlready applied on target: ${before === null ? '(none — fresh database)' : before}\n`,
+  );
+
   const result = spawnSync('npx', ['drizzle-kit', 'migrate'], {
     stdio: 'inherit',
     env: { ...process.env, ...env },
   });
 
-  process.exit(result.status ?? 1);
+  if (result.status !== 0) {
+    console.error(`\n✗ drizzle-kit migrate exited with status ${result.status}`);
+    process.exit(result.status ?? 1);
+  }
+
+  const after = await countAppliedMigrations(dbUrl);
+  if (after === null) {
+    console.error('\n✗ migrate reported success but __drizzle_migrations table not found.');
+    process.exit(1);
+  }
+
+  const applied = after - (before ?? 0);
+  if (applied === 0) {
+    console.log(`✓ Up to date — no new migrations (${after}/${localCount} applied).`);
+  } else {
+    console.log(`✓ Applied ${applied} migration(s) (${after}/${localCount} total).`);
+  }
+  process.exit(0);
 }
 
 main().catch(err => {
