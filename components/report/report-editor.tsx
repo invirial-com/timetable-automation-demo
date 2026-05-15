@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
@@ -119,6 +119,7 @@ export function ReportEditor({
   const [distMessage, setDistMessage] = useState<{ kind: 'info' | 'warn' | 'error'; text: string } | null>(null);
   const [confirmRerunOpen, setConfirmRerunOpen] = useState(false);
   const [overriddenJira, setOverriddenJira] = useState<Set<string>>(new Set());
+  const [expandedJiraProjects, setExpandedJiraProjects] = useState<Set<string>>(new Set());
   const [dirty, setDirty] = useState(false);
   const router = useRouter();
 
@@ -136,18 +137,41 @@ export function ReportEditor({
   const jiraOverTotal = jiraActiveHours > totalHours + 0.05;
   const canSave = !saving && balanced && !jiraOverTotal;
 
-  // Render order: Jira rows first (by Jira issue key, then name), then non-Jira
-  // (team_default + custom mixed) alphabetically by name.
-  const sortedCategories = [...categories].sort((a, b) => {
-    const aJira = a.source === 'jira_project';
-    const bJira = b.source === 'jira_project';
-    if (aJira !== bJira) return aJira ? -1 : 1;
-    if (aJira && bJira) {
-      const keyCmp = (a.jiraIssueKey ?? '').localeCompare(b.jiraIssueKey ?? '');
-      if (keyCmp !== 0) return keyCmp;
+  // Render order: Jira projects first (grouped by project code = cat.name), with
+  // issues sorted by issue key inside each group; then non-Jira rows (team_default
+  // + custom) alphabetically by name.
+  const jiraIssues = categories.filter(c => c.source === 'jira_project');
+  const jiraProjectGroups = (() => {
+    const byCode = new Map<string, Category[]>();
+    for (const issue of jiraIssues) {
+      const list = byCode.get(issue.name) ?? [];
+      list.push(issue);
+      byCode.set(issue.name, list);
     }
-    return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-  });
+    return Array.from(byCode.entries())
+      .map(([code, issues]) => ({
+        code,
+        issues: issues.sort((a, b) =>
+          (a.jiraIssueKey ?? '').localeCompare(b.jiraIssueKey ?? '')
+        ),
+        activeTotal: roundOne(
+          issues.filter(i => i.isActive).reduce((s, i) => s + i.hours, 0)
+        ),
+      }))
+      .sort((a, b) => a.code.localeCompare(b.code));
+  })();
+  const nonJiraSorted = categories
+    .filter(c => c.source !== 'jira_project')
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+
+  function toggleJiraProject(code: string) {
+    setExpandedJiraProjects(prev => {
+      const next = new Set(prev);
+      if (next.has(code)) next.delete(code);
+      else next.add(code);
+      return next;
+    });
+  }
 
   function setHours(id: string, raw: string) {
     const parsed = parseFloat(raw);
@@ -164,13 +188,17 @@ export function ReportEditor({
       const target = prev.find(c => c.id === id);
       if (!target) return prev;
       const becomingInactive = target.isActive;
-      // Zero hours on deactivate so a disabled category never carries leftover hours.
+      const isJira = target.source === 'jira_project';
+      // Zero hours on deactivate for non-Jira rows so a disabled category never
+      // carries leftover hours. Jira rows keep their hours — they're pulled from
+      // Jira and should restore as-is when re-enabled.
       const next = prev.map(c =>
-        c.id === id ? { ...c, isActive: !c.isActive, hours: becomingInactive ? 0 : c.hours } : c
+        c.id === id
+          ? { ...c, isActive: !c.isActive, hours: becomingInactive && !isJira ? 0 : c.hours }
+          : c
       );
-      // On deactivate, rebalance the remaining active non-Jira rows to absorb the
-      // freed hours so the active sum still matches totalHours. On reactivate the
-      // row enters at 0; the user (or a subsequent distribute) fills it.
+      // Rebalance non-Jira rows so the active sum still matches totalHours after
+      // a toggle changes which rows count toward the sum.
       return becomingInactive ? rebalance(next, id, totalHours) : next;
     });
     setDirty(true);
@@ -501,59 +529,137 @@ export function ReportEditor({
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {sortedCategories.map(cat => (
+            {jiraProjectGroups.map(group => {
+              const expanded = expandedJiraProjects.has(group.code);
+              const issueCount = group.issues.length;
+              return (
+                <Fragment key={`jira-${group.code}`}>
+                  <tr className="transition-colors">
+                    <td className="px-5 py-3">
+                      <button
+                        type="button"
+                        onClick={() => toggleJiraProject(group.code)}
+                        className="flex items-center gap-2 text-left text-gray-900 hover:text-gray-700"
+                        aria-expanded={expanded}
+                      >
+                        <span className="inline-block w-3 text-xs text-gray-500">
+                          {expanded ? '▾' : '▸'}
+                        </span>
+                        <span>{group.code}</span>
+                        <span className="text-xs text-gray-500">
+                          ({issueCount} issue{issueCount === 1 ? '' : 's'})
+                        </span>
+                      </button>
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      <span className="text-gray-900 font-mono">{group.activeTotal}</span>
+                    </td>
+                    <td className="px-4 py-3" />
+                    <td className="pr-3" />
+                  </tr>
+                  {expanded &&
+                    group.issues.map(cat => (
+                      <tr
+                        key={cat.id}
+                        className={`transition-colors bg-gray-50/40 ${cat.isActive ? '' : 'opacity-60'}`}
+                      >
+                        <td className="px-5 py-2 pl-12">
+                          <span className={cat.isActive ? 'text-gray-900' : 'text-gray-400 line-through'}>
+                            {cat.jiraIssueKey ? (
+                              cat.jiraIssueUrl ? (
+                                <a
+                                  href={cat.jiraIssueUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-gray-900 hover:text-blue-700 hover:underline"
+                                >
+                                  <span className="font-mono text-xs text-gray-500">{cat.jiraIssueKey}</span>
+                                  <span className="ml-1.5">{cat.jiraIssueSummary}</span>
+                                  <span className="ml-1 text-blue-500">↗</span>
+                                </a>
+                              ) : (
+                                <>
+                                  <span className="font-mono text-xs text-gray-500">{cat.jiraIssueKey}</span>
+                                  <span className="ml-1.5">{cat.jiraIssueSummary}</span>
+                                </>
+                              )
+                            ) : (
+                              <span className="text-xs text-blue-500 font-medium">Jira</span>
+                            )}
+                          </span>
+                        </td>
+                        <td className="px-5 py-2 text-right">
+                          {overriddenJira.has(cat.id) ? (
+                            <input
+                              type="number"
+                              min={0}
+                              step={0.1}
+                              value={cat.hours}
+                              disabled={!cat.isActive}
+                              onChange={e => setHours(cat.id, e.target.value)}
+                              className="w-20 text-right rounded-lg border border-gray-200 px-2 py-1 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-transparent disabled:border-transparent disabled:text-gray-400"
+                            />
+                          ) : (
+                            <span className="text-gray-500 font-mono">{cat.hours}</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2 text-center">
+                          <button
+                            onClick={() => toggleActive(cat.id)}
+                            className={`w-8 h-4 rounded-full transition-colors relative ${
+                              cat.isActive ? 'bg-indigo-600' : 'bg-gray-300'
+                            }`}
+                            aria-label={cat.isActive ? 'Deactivate' : 'Activate'}
+                          >
+                            <span
+                              className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-transform ${
+                                cat.isActive ? 'left-4.5 translate-x-0' : 'left-0.5'
+                              }`}
+                            />
+                          </button>
+                        </td>
+                        <td className="pr-3 text-center">
+                          <button
+                            onClick={() => toggleJiraOverride(cat.id)}
+                            className={`text-[10px] font-medium uppercase tracking-wide transition-colors ${
+                              overriddenJira.has(cat.id)
+                                ? 'text-amber-600 hover:text-amber-800'
+                                : 'text-gray-400 hover:text-gray-600'
+                            }`}
+                            title={
+                              overriddenJira.has(cat.id)
+                                ? 'Lock — restore Jira-reported value handling'
+                                : 'Override — manually edit this Jira value'
+                            }
+                          >
+                            {overriddenJira.has(cat.id) ? 'Lock' : 'Override'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                </Fragment>
+              );
+            })}
+            {nonJiraSorted.map(cat => (
               <tr
                 key={cat.id}
                 className={`transition-colors ${cat.isActive ? '' : 'bg-gray-50 opacity-60'}`}
               >
                 <td className="px-5 py-3">
-                  {cat.source === 'jira_project' ? (
-                    <span className={cat.isActive ? 'text-gray-900' : 'text-gray-400 line-through'}>
-                      <span className="inline-block px-1.5 py-0.5 mr-2 text-[10px] font-mono font-semibold text-blue-700 bg-blue-50 rounded">
-                        {cat.name}
-                      </span>
-                      {cat.jiraIssueKey ? (
-                        cat.jiraIssueUrl ? (
-                          <a
-                            href={cat.jiraIssueUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-gray-900 hover:text-blue-700 hover:underline"
-                          >
-                            <span className="font-mono text-xs text-gray-500">{cat.jiraIssueKey}</span>
-                            <span className="ml-1.5">{cat.jiraIssueSummary}</span>
-                            <span className="ml-1 text-blue-500">↗</span>
-                          </a>
-                        ) : (
-                          <>
-                            <span className="font-mono text-xs text-gray-500">{cat.jiraIssueKey}</span>
-                            <span className="ml-1.5">{cat.jiraIssueSummary}</span>
-                          </>
-                        )
-                      ) : (
-                        <span className="text-xs text-blue-500 font-medium">Jira</span>
-                      )}
-                    </span>
-                  ) : (
-                    <span className={cat.isActive ? 'text-gray-900' : 'text-gray-400 line-through'}>
-                      {cat.name}
-                    </span>
-                  )}
+                  <span className={cat.isActive ? 'text-gray-900' : 'text-gray-400 line-through'}>
+                    {cat.name}
+                  </span>
                 </td>
                 <td className="px-5 py-3 text-right">
-                  {cat.source === 'jira_project' && !overriddenJira.has(cat.id) ? (
-                    <span className="text-gray-500 font-mono">{cat.hours}</span>
-                  ) : (
-                    <input
-                      type="number"
-                      min={0}
-                      step={0.1}
-                      value={cat.hours}
-                      disabled={!cat.isActive}
-                      onChange={e => setHours(cat.id, e.target.value)}
-                      className="w-20 text-right rounded-lg border border-gray-200 px-2 py-1 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-transparent disabled:border-transparent disabled:text-gray-400"
-                    />
-                  )}
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.1}
+                    value={cat.hours}
+                    disabled={!cat.isActive}
+                    onChange={e => setHours(cat.id, e.target.value)}
+                    className="w-20 text-right rounded-lg border border-gray-200 px-2 py-1 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-transparent disabled:border-transparent disabled:text-gray-400"
+                  />
                 </td>
                 <td className="px-4 py-3 text-center">
                   <button
@@ -578,23 +684,6 @@ export function ReportEditor({
                       aria-label="Remove"
                     >
                       ×
-                    </button>
-                  )}
-                  {cat.source === 'jira_project' && (
-                    <button
-                      onClick={() => toggleJiraOverride(cat.id)}
-                      className={`text-[10px] font-medium uppercase tracking-wide transition-colors ${
-                        overriddenJira.has(cat.id)
-                          ? 'text-amber-600 hover:text-amber-800'
-                          : 'text-gray-400 hover:text-gray-600'
-                      }`}
-                      title={
-                        overriddenJira.has(cat.id)
-                          ? 'Lock — restore Jira-reported value handling'
-                          : 'Override — manually edit this Jira value'
-                      }
-                    >
-                      {overriddenJira.has(cat.id) ? 'Lock' : 'Override'}
                     </button>
                   )}
                 </td>
