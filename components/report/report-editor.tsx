@@ -136,6 +136,19 @@ export function ReportEditor({
   const jiraOverTotal = jiraActiveHours > totalHours + 0.05;
   const canSave = !saving && balanced && !jiraOverTotal;
 
+  // Render order: Jira rows first (by Jira issue key, then name), then non-Jira
+  // (team_default + custom mixed) alphabetically by name.
+  const sortedCategories = [...categories].sort((a, b) => {
+    const aJira = a.source === 'jira_project';
+    const bJira = b.source === 'jira_project';
+    if (aJira !== bJira) return aJira ? -1 : 1;
+    if (aJira && bJira) {
+      const keyCmp = (a.jiraIssueKey ?? '').localeCompare(b.jiraIssueKey ?? '');
+      if (keyCmp !== 0) return keyCmp;
+    }
+    return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  });
+
   function setHours(id: string, raw: string) {
     const parsed = parseFloat(raw);
     const hours = Number.isFinite(parsed) ? Math.max(0, roundOne(parsed)) : 0;
@@ -147,7 +160,19 @@ export function ReportEditor({
   }
 
   function toggleActive(id: string) {
-    setCategories(prev => prev.map(c => (c.id === id ? { ...c, isActive: !c.isActive } : c)));
+    setCategories(prev => {
+      const target = prev.find(c => c.id === id);
+      if (!target) return prev;
+      const becomingInactive = target.isActive;
+      // Zero hours on deactivate so a disabled category never carries leftover hours.
+      const next = prev.map(c =>
+        c.id === id ? { ...c, isActive: !c.isActive, hours: becomingInactive ? 0 : c.hours } : c
+      );
+      // On deactivate, rebalance the remaining active non-Jira rows to absorb the
+      // freed hours so the active sum still matches totalHours. On reactivate the
+      // row enters at 0; the user (or a subsequent distribute) fills it.
+      return becomingInactive ? rebalance(next, id, totalHours) : next;
+    });
     setDirty(true);
   }
 
@@ -249,8 +274,18 @@ export function ReportEditor({
     setDistLoading(true);
     if (!silent) setDistMessage(null);
     try {
-      // Sync the monthly hours to the server first so distribute computes the
-      // gap from the value currently shown in the UI, not a stale DB value.
+      // Sync the latest UI state to the server before distributing. Without this,
+      // the route would read stale rows from the DB and ignore unsaved toggles
+      // (e.g. user just deactivated a category — distribute would still fill it).
+      // Order matters: categories first so totalHours' status recompute sees the
+      // latest sums, then totalHours so the gap calc uses the current value.
+      await fetch(`/api/reports/${reportId}/categories`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          categories: categories.map(c => ({ id: c.id, hours: c.hours, isActive: c.isActive })),
+        }),
+      });
       await fetch(`/api/reports/${reportId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -466,7 +501,7 @@ export function ReportEditor({
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {categories.map(cat => (
+            {sortedCategories.map(cat => (
               <tr
                 key={cat.id}
                 className={`transition-colors ${cat.isActive ? '' : 'bg-gray-50 opacity-60'}`}

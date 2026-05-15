@@ -2,9 +2,9 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { reports, reportCategories } from '@/lib/db/schema';
+import { reports, reportCategories, teamCategories, teammates } from '@/lib/db/schema';
 import { distribute } from '@/lib/ai/distribute';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 
 function roundOneDecimal(n: number): number {
   return Math.round(n * 10) / 10;
@@ -17,6 +17,67 @@ export async function POST(_req: Request, { params }: { params: Promise<{ report
   const { reportId } = await params;
   const report = await db.query.reports.findFirst({ where: eq(reports.id, reportId) });
   if (!report) return NextResponse.json({ error: 'Report not found' }, { status: 404 });
+
+  const teammate = await db.query.teammates.findFirst({
+    where: eq(teammates.id, report.teammateId),
+  });
+  if (!teammate) return NextResponse.json({ error: 'Teammate not found' }, { status: 404 });
+
+  // Sync this report's team_default rows to the team's current categories so the
+  // LLM distributes into an up-to-date set. Two cases handled:
+  //   1. Prune rows whose team_categories row was soft-deleted after the report
+  //      was created — they shouldn't get hours and shouldn't be shown to the LLM.
+  //   2. Insert rows for active team_categories that don't yet exist on this
+  //      report — e.g., a category added to the team after the report went Done.
+  // Custom and Jira rows are never touched here.
+  const teamCatRefs = await db
+    .select({ id: reportCategories.teamCategoryId })
+    .from(reportCategories)
+    .where(
+      and(
+        eq(reportCategories.reportId, reportId),
+        eq(reportCategories.source, 'team_default'),
+        isNotNull(reportCategories.teamCategoryId)
+      )
+    );
+  const referencedIds = teamCatRefs
+    .map(r => r.id)
+    .filter((id): id is string => !!id);
+
+  const liveTeamCats = await db
+    .select()
+    .from(teamCategories)
+    .where(and(eq(teamCategories.teamId, teammate.teamId), isNull(teamCategories.deletedAt)));
+  const liveTeamCatIds = new Set(liveTeamCats.map(c => c.id));
+  const missingTeamCats = liveTeamCats.filter(c => !referencedIds.includes(c.id));
+
+  if (referencedIds.length > 0) {
+    const staleIds = referencedIds.filter(id => !liveTeamCatIds.has(id));
+    if (staleIds.length > 0) {
+      await db
+        .delete(reportCategories)
+        .where(
+          and(
+            eq(reportCategories.reportId, reportId),
+            eq(reportCategories.source, 'team_default'),
+            inArray(reportCategories.teamCategoryId, staleIds)
+          )
+        );
+    }
+  }
+
+  if (missingTeamCats.length > 0) {
+    await db.insert(reportCategories).values(
+      missingTeamCats.map(c => ({
+        reportId,
+        name: c.name,
+        hours: 0,
+        isActive: true,
+        source: 'team_default' as const,
+        teamCategoryId: c.id,
+      }))
+    );
+  }
 
   const cats = await db
     .select()
