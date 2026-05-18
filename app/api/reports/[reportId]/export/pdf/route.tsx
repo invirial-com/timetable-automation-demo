@@ -30,20 +30,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ reportI
     .from(reportCategories)
     .where(and(eq(reportCategories.reportId, reportId), eq(reportCategories.isActive, true)));
 
-  const rows: PdfCategoryRow[] = cats
-    .map(c => ({
-      name: c.name,
-      hours: c.hours,
-      source: c.source,
-      jiraIssueKey: c.jiraIssueKey,
-      jiraIssueSummary: c.jiraIssueSummary,
-    }))
-    .sort((a, b) => {
-      const order = { jira_project: 0, team_default: 1, custom: 2 } as const;
-      if (order[a.source] !== order[b.source]) return order[a.source] - order[b.source];
-      if (a.name !== b.name) return a.name.localeCompare(b.name);
-      return (a.jiraIssueKey ?? '').localeCompare(b.jiraIssueKey ?? '', undefined, { numeric: true });
-    });
+  const rows: PdfCategoryRow[] = cats.map(c => ({
+    name: c.name,
+    hours: c.hours,
+    source: c.source,
+    jiraIssueKey: c.jiraIssueKey,
+    jiraIssueSummary: c.jiraIssueSummary,
+    jiraIssueUrl: c.jiraIssueUrl,
+  }));
 
   const buffer = await renderToBuffer(
     <ReportPdfDocument
