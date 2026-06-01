@@ -2,7 +2,15 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { Modal } from '@/components/ui/modal';
+
+interface ConflictInfo {
+  teamId: string;
+  teamName: string | null;
+  firstName: string;
+  lastName: string;
+}
 
 interface Teammate {
   id: string;
@@ -22,6 +30,7 @@ export function TeammateFormModal({ open, onClose, teamId, teammate }: TeammateF
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [conflict, setConflict] = useState<ConflictInfo | null>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -32,6 +41,7 @@ export function TeammateFormModal({ open, onClose, teamId, teammate }: TeammateF
         email: teammate?.email ?? '',
       });
       setError('');
+      setConflict(null);
     }
   }, [open, teammate]);
 
@@ -43,6 +53,7 @@ export function TeammateFormModal({ open, onClose, teamId, teammate }: TeammateF
     e.preventDefault();
     setLoading(true);
     setError('');
+    setConflict(null);
 
     const url = teammate ? `/api/teammates/${teammate.id}` : `/api/teams/${teamId}/teammates`;
     const method = teammate ? 'PATCH' : 'POST';
@@ -56,6 +67,9 @@ export function TeammateFormModal({ open, onClose, teamId, teammate }: TeammateF
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       setError(body.error || 'Something went wrong.');
+      if (body.code === 'email_conflict' && body.conflict) {
+        setConflict(body.conflict as ConflictInfo);
+      }
       setLoading(false);
       return;
     }
@@ -105,7 +119,24 @@ export function TeammateFormModal({ open, onClose, teamId, teammate }: TeammateF
             className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && (
+          <div className="text-sm text-red-600">
+            <p>{error}</p>
+            {conflict && (
+              <p className="mt-1 text-red-700">
+                {conflict.firstName} {conflict.lastName} is on team{' '}
+                <span className="font-semibold">{conflict.teamName ?? 'Unknown'}</span>.{' '}
+                <Link
+                  href={`/teams/${conflict.teamId}`}
+                  className="underline hover:no-underline"
+                  onClick={onClose}
+                >
+                  Open team
+                </Link>
+              </p>
+            )}
+          </div>
+        )}
         <div className="flex justify-end gap-3 pt-1">
           <button
             type="button"

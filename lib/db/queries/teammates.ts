@@ -1,6 +1,6 @@
 import { db } from '@/lib/db';
-import { teammates } from '@/lib/db/schema';
-import { eq } from 'drizzle-orm';
+import { teammates, teams } from '@/lib/db/schema';
+import { eq, sql } from 'drizzle-orm';
 
 interface CreateTeammateData {
   firstName: string;
@@ -16,9 +16,63 @@ interface UpdateTeammateData {
   teamId?: string;
 }
 
+export interface TeammateEmailConflictInfo {
+  teamId: string;
+  teamName: string | null;
+  firstName: string;
+  lastName: string;
+}
+
+export class TeammateEmailConflictError extends Error {
+  constructor(public email: string, public conflict: TeammateEmailConflictInfo) {
+    super(`Teammate with email ${email} already exists`);
+    this.name = 'TeammateEmailConflictError';
+  }
+}
+
 export async function createTeammate(data: CreateTeammateData) {
-  const [teammate] = await db.insert(teammates).values(data).returning();
-  return teammate;
+  const normalizedEmail = data.email.trim().toLowerCase();
+
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(teammates)
+      .where(sql`lower(${teammates.email}) = ${normalizedEmail}`)
+      .limit(1);
+
+    if (existing) {
+      if (existing.deletedAt) {
+        const [revived] = await tx
+          .update(teammates)
+          .set({
+            firstName: data.firstName,
+            lastName: data.lastName,
+            email: data.email,
+            teamId: data.teamId,
+            isActive: true,
+            deletedAt: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(teammates.id, existing.id))
+          .returning();
+        return revived;
+      }
+      const [team] = await tx
+        .select({ name: teams.name })
+        .from(teams)
+        .where(eq(teams.id, existing.teamId))
+        .limit(1);
+      throw new TeammateEmailConflictError(data.email, {
+        teamId: existing.teamId,
+        teamName: team?.name ?? null,
+        firstName: existing.firstName,
+        lastName: existing.lastName,
+      });
+    }
+
+    const [teammate] = await tx.insert(teammates).values(data).returning();
+    return teammate;
+  });
 }
 
 export async function updateTeammate(id: string, data: UpdateTeammateData) {
