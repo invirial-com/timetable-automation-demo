@@ -190,17 +190,35 @@ export function ReportEditor({
       if (!target) return prev;
       const becomingInactive = target.isActive;
       const isJira = target.source === 'jira_project';
-      // Zero hours on deactivate for non-Jira rows so a disabled category never
-      // carries leftover hours. Jira rows keep their hours — they're pulled from
-      // Jira and should restore as-is when re-enabled.
+
+      if (becomingInactive) {
+        // Deactivate: zero non-Jira rows so a disabled category carries no leftover
+        // hours; Jira rows keep their hours (pulled from Jira, restore when re-enabled).
+        // Then rebalance the remaining active non-Jira rows up to absorb the freed slot.
+        const next = prev.map(c =>
+          c.id === id ? { ...c, isActive: false, hours: isJira ? c.hours : 0 } : c
+        );
+        return rebalance(next, id, totalHours);
+      }
+
+      // Activate: give the row a fair share of the non-Jira gap, then rebalance the
+      // others down to fit. Without this, the re-enabled row sits at 0 and the user
+      // would have to manually move hours or re-run distribute.
+      const jiraActive = prev
+        .filter(c => c.isActive && c.source === 'jira_project')
+        .reduce((s, c) => s + c.hours, 0);
+      const nonJiraGap = Math.max(0, roundOne(totalHours - jiraActive));
+      const activeNonJiraCount =
+        prev.filter(c => c.isActive && c.source !== 'jira_project').length + (isJira ? 0 : 1);
+      const fairShare =
+        !isJira && activeNonJiraCount > 0 ? roundOne(nonJiraGap / activeNonJiraCount) : target.hours;
+
       const next = prev.map(c =>
         c.id === id
-          ? { ...c, isActive: !c.isActive, hours: becomingInactive && !isJira ? 0 : c.hours }
+          ? { ...c, isActive: true, hours: isJira ? c.hours : fairShare }
           : c
       );
-      // Rebalance non-Jira rows so the active sum still matches totalHours after
-      // a toggle changes which rows count toward the sum.
-      return becomingInactive ? rebalance(next, id, totalHours) : next;
+      return rebalance(next, id, totalHours);
     });
     setDirty(true);
   }
