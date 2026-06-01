@@ -17,11 +17,13 @@ function safeSlug(s: string): string {
     .toLowerCase();
 }
 
-export async function GET(_req: Request, { params }: { params: Promise<{ reportId: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ reportId: string }> }) {
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { reportId } = await params;
+  const showSourceParam = new URL(req.url).searchParams.get('showSource');
+  const showSource = showSourceParam === '1' || showSourceParam === 'true';
   const report = await db.query.reports.findFirst({ where: eq(reports.id, reportId) });
   if (!report) return NextResponse.json({ error: 'Report not found' }, { status: 404 });
 
@@ -49,6 +51,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ reportI
         status: report.status,
         categories: rows,
         generatedAt: new Date(),
+        showSource,
       }}
     />
   );

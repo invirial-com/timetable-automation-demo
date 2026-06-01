@@ -121,6 +121,7 @@ export function ReportEditor({
   const [overriddenJira, setOverriddenJira] = useState<Set<string>>(new Set());
   const [expandedJiraProjects, setExpandedJiraProjects] = useState<Set<string>>(new Set());
   const [dirty, setDirty] = useState(false);
+  const [showSourceInPdf, setShowSourceInPdf] = useState(false);
   const router = useRouter();
 
   const jiraActiveHours = roundOne(
@@ -768,10 +769,10 @@ export function ReportEditor({
             <span className="text-xs text-gray-400">{exportDisabledReason}</span>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-4">
           {exportEnabled ? (
             <a
-              href={`/api/reports/${reportId}/export/pdf`}
+              href={`/api/reports/${reportId}/export/pdf${showSourceInPdf ? '?showSource=1' : ''}`}
               target="_blank"
               rel="noopener noreferrer"
               className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
@@ -787,6 +788,15 @@ export function ReportEditor({
               Download PDF
             </button>
           )}
+          <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={showSourceInPdf}
+              onChange={e => setShowSourceInPdf(e.target.checked)}
+              className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            Include Source column
+          </label>
         </div>
       </div>
     </div>
