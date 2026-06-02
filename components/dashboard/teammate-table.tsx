@@ -176,6 +176,7 @@ export function TeammateTable({ rows, teams, month }: TeammateTableProps) {
                   <td className="px-5 py-3.5 text-gray-600">{row.teamName}</td>
                   <td className="px-5 py-3.5">
                     <HoursCell
+                      key={`${row.id}-${month}-${row.monthlyHours}`}
                       teammateId={row.id}
                       month={month}
                       initial={row.monthlyHours}

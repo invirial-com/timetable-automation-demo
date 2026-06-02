@@ -142,27 +142,38 @@ export async function POST(_req: Request, { params }: { params: Promise<{ report
     if (!handledIds.has(c.id)) updates.push({ id: c.id, hours: 0 });
   }
 
-  // LLMs sometimes return hours that don't sum to gapHours even with strict prompts
-  // and JSON schemas. Rescale to guarantee the gap is filled exactly — otherwise
-  // the UI sits below totalHours and the report can't be saved.
-  const sumOut = roundHours(updates.reduce((s, u) => s + u.hours, 0));
-  if (Math.abs(sumOut - gapHours) > 0.005) {
-    if (sumOut > 0.005) {
-      const scale = gapHours / sumOut;
-      for (const u of updates) u.hours = roundHours(u.hours * scale);
+  // Normalize so the categories sum to gapHours exactly AND only one category
+  // carries a fractional part. LLMs both miss the target sum and spread decimals
+  // across every row; we want clean whole-hour categories with the leftover
+  // fraction (e.g. the .15 of 160.15) landing on a single category.
+  if (updates.length > 0) {
+    // If the LLM returned all zeros, fall back to an equal whole-hour split.
+    const rawSum = updates.reduce((s, u) => s + u.hours, 0);
+    if (rawSum <= 0.005) {
+      const base = Math.floor(gapHours / updates.length);
+      for (const u of updates) u.hours = base;
     } else {
-      // LLM returned all zeros — fall back to equal split.
-      const each = roundHours(gapHours / updates.length);
-      for (const u of updates) u.hours = each;
+      // Scale to the target, then floor every row to a whole number.
+      const scale = gapHours / rawSum;
+      for (const u of updates) u.hours = Math.max(0, Math.floor(u.hours * scale));
     }
-    // Absorb rounding drift on the largest entry so the total is exact.
-    const drift = roundHours(
-      gapHours - updates.reduce((s, u) => s + u.hours, 0)
-    );
-    if (Math.abs(drift) > 0.005 && updates.length > 0) {
-      let largest = updates[0];
-      for (const u of updates) if (u.hours > largest.hours) largest = u;
-      largest.hours = Math.max(0, roundHours(largest.hours + drift));
+
+    // Order largest-first so extra whole hours go to the biggest rows and the
+    // single fractional remainder lands on the largest category.
+    updates.sort((a, b) => b.hours - a.hours);
+
+    // gapHours minus the floored whole-hour sum = whole hours still to hand out
+    // plus a fractional remainder.
+    let remainder = roundHours(gapHours - updates.reduce((s, u) => s + u.hours, 0));
+    let i = 0;
+    while (remainder >= 1 - 0.005 && updates.length > 0) {
+      updates[i % updates.length].hours += 1;
+      remainder = roundHours(remainder - 1);
+      i++;
+    }
+    // Whatever fraction is left goes entirely on the largest category.
+    if (remainder > 0.005) {
+      updates[0].hours = roundHours(updates[0].hours + remainder);
     }
   }
 
