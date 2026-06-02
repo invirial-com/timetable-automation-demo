@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -127,6 +127,15 @@ function HoursCell({
 export function TeammateTable({ rows, teams, month }: TeammateTableProps) {
   const [teamFilter, setTeamFilter] = useState('');
   const [hideNotStarted, setHideNotStarted] = useState(false);
+
+  // Restore the saved preference on mount (client-only, avoids hydration mismatch).
+  useEffect(() => {
+    setHideNotStarted(localStorage.getItem('dashboard.hideNotStarted') === 'true');
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('dashboard.hideNotStarted', String(hideNotStarted));
+  }, [hideNotStarted]);
 
   const filtered = rows.filter(
     r =>
