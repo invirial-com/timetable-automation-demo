@@ -126,27 +126,41 @@ function HoursCell({
 
 export function TeammateTable({ rows, teams, month }: TeammateTableProps) {
   const [teamFilter, setTeamFilter] = useState('');
+  const [hideNotStarted, setHideNotStarted] = useState(false);
 
-  const filtered = teamFilter ? rows.filter(r => r.teamId === teamFilter) : rows;
+  const filtered = rows.filter(
+    r =>
+      (!teamFilter || r.teamId === teamFilter) &&
+      (!hideNotStarted || r.reportStatus !== null)
+  );
 
   return (
     <div>
-      {teams.length > 1 && (
-        <div className="mb-4">
-          <select
-            value={teamFilter}
-            onChange={e => setTeamFilter(e.target.value)}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          >
-            <option value="">All teams</option>
-            {teams.map(t => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+      <div className="mb-4 flex items-center gap-4">
+          {teams.length > 1 && (
+            <select
+              value={teamFilter}
+              onChange={e => setTeamFilter(e.target.value)}
+              className="rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="">All teams</option>
+              {teams.map(t => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={hideNotStarted}
+              onChange={e => setHideNotStarted(e.target.checked)}
+              className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            Hide not started
+          </label>
         </div>
-      )}
 
       {filtered.length === 0 ? (
         <div className="text-center py-16 text-gray-400 text-sm">
