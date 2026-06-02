@@ -147,7 +147,7 @@ export const realJiraClient: JiraClient = {
     const worklogs: JiraWorklog[] = [];
     for (const issue of issues) {
       const seconds = await sumIssueSecondsForAuthor(issue.key, accountId, month);
-      const hours = Math.round((seconds / 3600) * 10) / 10;
+      const hours = Math.round((seconds / 3600) * 100) / 100;
       if (hours <= 0) continue;
       worklogs.push({
         projectKey: issue.projectKey,

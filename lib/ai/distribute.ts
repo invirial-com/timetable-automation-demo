@@ -27,7 +27,7 @@ export async function distribute(input: DistributionInput): Promise<Distribution
     }
 
     result.categories[largestIndex].hours = parseFloat(
-      (result.categories[largestIndex].hours + delta).toFixed(1)
+      (result.categories[largestIndex].hours + delta).toFixed(2)
     );
   }
 

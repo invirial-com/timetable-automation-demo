@@ -6,8 +6,8 @@ import { reports, reportCategories, teamCategories, teammates } from '@/lib/db/s
 import { distribute } from '@/lib/ai/distribute';
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 
-function roundOneDecimal(n: number): number {
-  return Math.round(n * 10) / 10;
+function roundHours(n: number): number {
+  return Math.round(n * 100) / 100;
 }
 
 export async function POST(_req: Request, { params }: { params: Promise<{ reportId: string }> }) {
@@ -86,8 +86,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ report
 
   const jiraRows = cats.filter(c => c.source === 'jira_project');
   const nonJiraActive = cats.filter(c => c.source !== 'jira_project' && c.isActive);
-  const jiraHours = roundOneDecimal(jiraRows.reduce((sum, c) => sum + c.hours, 0));
-  const gapHours = roundOneDecimal(report.totalHours - jiraHours);
+  const jiraHours = roundHours(jiraRows.reduce((sum, c) => sum + c.hours, 0));
+  const gapHours = roundHours(report.totalHours - jiraHours);
 
   if (gapHours < 0) {
     return NextResponse.json(
@@ -133,7 +133,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ report
   const updates: Array<{ id: string; hours: number }> = [];
   for (const out of result.categories) {
     const row = byName.get(out.name.toLowerCase());
-    if (row) updates.push({ id: row.id, hours: roundOneDecimal(out.hours) });
+    if (row) updates.push({ id: row.id, hours: roundHours(out.hours) });
   }
 
   // If the LLM dropped a category, zero it out (it stays active but receives no time).
@@ -145,24 +145,24 @@ export async function POST(_req: Request, { params }: { params: Promise<{ report
   // LLMs sometimes return hours that don't sum to gapHours even with strict prompts
   // and JSON schemas. Rescale to guarantee the gap is filled exactly — otherwise
   // the UI sits below totalHours and the report can't be saved.
-  const sumOut = roundOneDecimal(updates.reduce((s, u) => s + u.hours, 0));
-  if (Math.abs(sumOut - gapHours) > 0.05) {
-    if (sumOut > 0.05) {
+  const sumOut = roundHours(updates.reduce((s, u) => s + u.hours, 0));
+  if (Math.abs(sumOut - gapHours) > 0.005) {
+    if (sumOut > 0.005) {
       const scale = gapHours / sumOut;
-      for (const u of updates) u.hours = roundOneDecimal(u.hours * scale);
+      for (const u of updates) u.hours = roundHours(u.hours * scale);
     } else {
       // LLM returned all zeros — fall back to equal split.
-      const each = roundOneDecimal(gapHours / updates.length);
+      const each = roundHours(gapHours / updates.length);
       for (const u of updates) u.hours = each;
     }
     // Absorb rounding drift on the largest entry so the total is exact.
-    const drift = roundOneDecimal(
+    const drift = roundHours(
       gapHours - updates.reduce((s, u) => s + u.hours, 0)
     );
-    if (Math.abs(drift) > 0.05 && updates.length > 0) {
+    if (Math.abs(drift) > 0.005 && updates.length > 0) {
       let largest = updates[0];
       for (const u of updates) if (u.hours > largest.hours) largest = u;
-      largest.hours = Math.max(0, roundOneDecimal(largest.hours + drift));
+      largest.hours = Math.max(0, roundHours(largest.hours + drift));
     }
   }
 

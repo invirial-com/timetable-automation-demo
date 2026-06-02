@@ -65,9 +65,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ report
       .from(reportCategories)
       .where(eq(reportCategories.reportId, reportId));
     const activeSum =
-      Math.round(cats.filter(c => c.isActive).reduce((s, c) => s + c.hours, 0) * 10) / 10;
+      Math.round(cats.filter(c => c.isActive).reduce((s, c) => s + c.hours, 0) * 100) / 100;
     const newStatus: 'To Do' | 'Done' =
-      Math.abs(activeSum - report.totalHours) <= 0.05 ? 'Done' : 'To Do';
+      Math.abs(activeSum - report.totalHours) <= 0.005 ? 'Done' : 'To Do';
 
     if (newStatus !== report.status) {
       const [refreshed] = await tx

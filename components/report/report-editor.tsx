@@ -24,8 +24,8 @@ interface ReportEditorProps {
   initialCategories: Category[];
 }
 
-function roundOne(n: number): number {
-  return Math.round(n * 10) / 10;
+function roundHours(n: number): number {
+  return Math.round(n * 100) / 100;
 }
 
 // Auto-rebalance non-Jira active categories so the active sum stays at totalHours.
@@ -56,21 +56,21 @@ function rebalance(
     edited.source === 'jira_project'
       ? totalHours - jiraActiveSum
       : totalHours - jiraActiveSum - edited.hours;
-  target = Math.max(0, roundOne(target));
+  target = Math.max(0, roundHours(target));
 
   const currentSum = balancing.reduce((s, c) => s + c.hours, 0);
   const newValues: Map<string, number> = new Map();
-  if (currentSum > 0.05) {
-    balancing.forEach(c => newValues.set(c.id, roundOne((c.hours / currentSum) * target)));
+  if (currentSum > 0.005) {
+    balancing.forEach(c => newValues.set(c.id, roundHours((c.hours / currentSum) * target)));
   } else {
-    const each = roundOne(target / balancing.length);
+    const each = roundHours(target / balancing.length);
     balancing.forEach(c => newValues.set(c.id, each));
   }
 
   // Correct rounding drift on the largest entry so the sum is exact.
   const sumAfter = Array.from(newValues.values()).reduce((s, v) => s + v, 0);
-  const delta = roundOne(target - sumAfter);
-  if (Math.abs(delta) > 0.05) {
+  const delta = roundHours(target - sumAfter);
+  if (Math.abs(delta) > 0.005) {
     let largestId = balancing[0].id;
     let largestHours = newValues.get(largestId) ?? 0;
     for (const c of balancing) {
@@ -80,7 +80,7 @@ function rebalance(
         largestId = c.id;
       }
     }
-    newValues.set(largestId, Math.max(0, roundOne(largestHours + delta)));
+    newValues.set(largestId, Math.max(0, roundHours(largestHours + delta)));
   }
 
   return categories.map(c => (newValues.has(c.id) ? { ...c, hours: newValues.get(c.id)! } : c));
@@ -124,18 +124,18 @@ export function ReportEditor({
   const [showSourceInPdf, setShowSourceInPdf] = useState(false);
   const router = useRouter();
 
-  const jiraActiveHours = roundOne(
+  const jiraActiveHours = roundHours(
     categories.filter(c => c.source === 'jira_project' && c.isActive).reduce((s, c) => s + c.hours, 0)
   );
   const hasDistributedNonJira = categories.some(c => c.source !== 'jira_project' && c.hours > 0);
   const hasActiveNonJira = categories.some(c => c.source !== 'jira_project' && c.isActive);
 
-  const activeSum = roundOne(
+  const activeSum = roundHours(
     categories.filter(c => c.isActive).reduce((sum, c) => sum + (c.hours || 0), 0)
   );
-  const remaining = roundOne(totalHours - activeSum);
-  const balanced = Math.abs(remaining) <= 0.05;
-  const jiraOverTotal = jiraActiveHours > totalHours + 0.05;
+  const remaining = roundHours(totalHours - activeSum);
+  const balanced = Math.abs(remaining) <= 0.005;
+  const jiraOverTotal = jiraActiveHours > totalHours + 0.005;
   const canSave = !saving && balanced && !jiraOverTotal;
 
   // Render order: Jira projects first (grouped by project code = cat.name), with
@@ -155,7 +155,7 @@ export function ReportEditor({
         issues: issues.sort((a, b) =>
           (a.jiraIssueKey ?? '').localeCompare(b.jiraIssueKey ?? '')
         ),
-        activeTotal: roundOne(
+        activeTotal: roundHours(
           issues.filter(i => i.isActive).reduce((s, i) => s + i.hours, 0)
         ),
       }))
@@ -176,7 +176,7 @@ export function ReportEditor({
 
   function setHours(id: string, raw: string) {
     const parsed = parseFloat(raw);
-    const hours = Number.isFinite(parsed) ? Math.max(0, roundOne(parsed)) : 0;
+    const hours = Number.isFinite(parsed) ? Math.max(0, roundHours(parsed)) : 0;
     setCategories(prev => {
       const next = prev.map(c => (c.id === id ? { ...c, hours } : c));
       return rebalance(next, id, totalHours);
@@ -207,11 +207,11 @@ export function ReportEditor({
       const jiraActive = prev
         .filter(c => c.isActive && c.source === 'jira_project')
         .reduce((s, c) => s + c.hours, 0);
-      const nonJiraGap = Math.max(0, roundOne(totalHours - jiraActive));
+      const nonJiraGap = Math.max(0, roundHours(totalHours - jiraActive));
       const activeNonJiraCount =
         prev.filter(c => c.isActive && c.source !== 'jira_project').length + (isJira ? 0 : 1);
       const fairShare =
-        !isJira && activeNonJiraCount > 0 ? roundOne(nonJiraGap / activeNonJiraCount) : target.hours;
+        !isJira && activeNonJiraCount > 0 ? roundHours(nonJiraGap / activeNonJiraCount) : target.hours;
 
       const next = prev.map(c =>
         c.id === id
@@ -375,7 +375,7 @@ export function ReportEditor({
   function commitTotalEdit() {
     const raw = parseFloat(tempTotal);
     const parsed = Number.isFinite(raw)
-      ? Math.max(1, Math.round(raw * 10) / 10)
+      ? Math.max(1, Math.round(raw * 100) / 100)
       : totalHours;
     if (parsed !== totalHours) setDirty(true);
     setTotalHours(parsed);
@@ -431,7 +431,7 @@ export function ReportEditor({
               <input
                 type="number"
                 min={1}
-                step={0.1}
+                step={0.01}
                 value={tempTotal}
                 onChange={e => setTempTotal(e.target.value)}
                 onBlur={commitTotalEdit}
@@ -612,7 +612,7 @@ export function ReportEditor({
                             <input
                               type="number"
                               min={0}
-                              step={0.1}
+                              step={0.01}
                               value={cat.hours}
                               disabled={!cat.isActive}
                               onChange={e => setHours(cat.id, e.target.value)}
@@ -673,7 +673,7 @@ export function ReportEditor({
                   <input
                     type="number"
                     min={0}
-                    step={0.1}
+                    step={0.01}
                     value={cat.hours}
                     disabled={!cat.isActive}
                     onChange={e => setHours(cat.id, e.target.value)}

@@ -72,7 +72,7 @@ function HoursCell({
       setValue(String(saved));
       return;
     }
-    const rounded = Math.round(raw * 10) / 10;
+    const rounded = Math.round(raw * 100) / 100;
     setValue(String(rounded));
     if (rounded === saved) return;
 
@@ -107,7 +107,7 @@ function HoursCell({
     <input
       type="number"
       min={1}
-      step={0.1}
+      step={0.01}
       value={value}
       disabled={saving}
       onChange={e => setValue(e.target.value)}

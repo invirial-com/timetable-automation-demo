@@ -227,7 +227,7 @@ function buildRenderRows(categories: PdfCategoryRow[]): RenderRow[] {
     .map(([name, { hours, count }]) => ({
       kind: 'jira_group' as const,
       name,
-      hours: Math.round(hours * 10) / 10,
+      hours: Math.round(hours * 100) / 100,
       issueCount: count,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -272,7 +272,7 @@ function buildJiraDetails(categories: PdfCategoryRow[]): JiraDetailGroup[] {
   return Array.from(byCode.values())
     .map(g => ({
       ...g,
-      totalHours: Math.round(g.totalHours * 10) / 10,
+      totalHours: Math.round(g.totalHours * 100) / 100,
       issues: g.issues.sort((a, b) =>
         (a.key ?? '').localeCompare(b.key ?? '', undefined, { numeric: true })
       ),
@@ -283,7 +283,7 @@ function buildJiraDetails(categories: PdfCategoryRow[]): JiraDetailGroup[] {
 export function ReportPdfDocument({ data }: { data: ReportPdfData }) {
   const rows = buildRenderRows(data.categories);
   const jiraDetails = buildJiraDetails(data.categories);
-  const total = Math.round(data.categories.reduce((s, r) => s + r.hours, 0) * 10) / 10;
+  const total = Math.round(data.categories.reduce((s, r) => s + r.hours, 0) * 100) / 100;
   const showSource = data.showSource ?? false;
 
   return (
@@ -345,7 +345,7 @@ export function ReportPdfDocument({ data }: { data: ReportPdfData }) {
                     {showSource && (
                       <Text style={styles.colSource}>{sourceLabel('jira_project')}</Text>
                     )}
-                    <Text style={styles.colHours}>{row.hours.toFixed(1)}</Text>
+                    <Text style={styles.colHours}>{row.hours.toFixed(2)}</Text>
                   </View>
                 );
               }
@@ -358,7 +358,7 @@ export function ReportPdfDocument({ data }: { data: ReportPdfData }) {
                   {showSource && (
                     <Text style={styles.colSource}>{sourceLabel(row.source)}</Text>
                   )}
-                  <Text style={styles.colHours}>{row.hours.toFixed(1)}</Text>
+                  <Text style={styles.colHours}>{row.hours.toFixed(2)}</Text>
                 </View>
               );
             })
@@ -367,7 +367,7 @@ export function ReportPdfDocument({ data }: { data: ReportPdfData }) {
           <View style={[styles.tableRowTotal, { borderTopWidth: 1, borderTopColor: '#E5E7EB' }]}>
             <Text style={[styles.colName, { fontFamily: 'Helvetica-Bold' }]}>Total</Text>
             {showSource && <Text style={styles.colSource}> </Text>}
-            <Text style={styles.colHours}>{total.toFixed(1)}</Text>
+            <Text style={styles.colHours}>{total.toFixed(2)}</Text>
           </View>
         </View>
 
@@ -378,7 +378,7 @@ export function ReportPdfDocument({ data }: { data: ReportPdfData }) {
               <View key={`details-${group.code}`} style={styles.detailsGroup} wrap={false}>
                 <View style={styles.detailsGroupHeader}>
                   <Text style={styles.detailsGroupName}>{group.code}</Text>
-                  <Text style={styles.detailsGroupHours}>{group.totalHours.toFixed(1)}</Text>
+                  <Text style={styles.detailsGroupHours}>{group.totalHours.toFixed(2)}</Text>
                 </View>
                 {group.issues.map((issue, idx) => (
                   <View
@@ -396,7 +396,7 @@ export function ReportPdfDocument({ data }: { data: ReportPdfData }) {
                       <Text style={styles.detailsIssueKey}>{issue.key ?? '—'}</Text>
                     )}
                     <Text style={styles.detailsIssueSummary}>{issue.summary ?? ''}</Text>
-                    <Text style={styles.detailsIssueHours}>{issue.hours.toFixed(1)}</Text>
+                    <Text style={styles.detailsIssueHours}>{issue.hours.toFixed(2)}</Text>
                   </View>
                 ))}
               </View>

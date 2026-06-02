@@ -6,8 +6,8 @@ import { reports, reportCategories, teammates } from '@/lib/db/schema';
 import { jiraClient } from '@/lib/integrations/jira';
 import { and, eq } from 'drizzle-orm';
 
-function roundOneDecimal(n: number): number {
-  return Math.round(n * 10) / 10;
+function roundHours(n: number): number {
+  return Math.round(n * 100) / 100;
 }
 
 export async function POST(_req: Request, { params }: { params: Promise<{ reportId: string }> }) {
@@ -39,7 +39,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ report
 
   // Round to one decimal place and drop zero-hour issues
   const issues = worklogs
-    .map(w => ({ ...w, hours: roundOneDecimal(w.hours) }))
+    .map(w => ({ ...w, hours: roundHours(w.hours) }))
     .filter(w => w.hours > 0);
 
   const inserted = await db.transaction(async tx => {
@@ -66,8 +66,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ report
       .returning();
   });
 
-  const jiraHours = roundOneDecimal(inserted.reduce((sum, c) => sum + c.hours, 0));
-  const gap = roundOneDecimal(report.totalHours - jiraHours);
+  const jiraHours = roundHours(inserted.reduce((sum, c) => sum + c.hours, 0));
+  const gap = roundHours(report.totalHours - jiraHours);
 
   return NextResponse.json({
     jiraHours,

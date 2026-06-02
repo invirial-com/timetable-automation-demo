@@ -25,7 +25,7 @@ export async function PUT(
     return NextResponse.json({ error: 'Invalid input' }, { status: 400 });
   }
   const { month, hours } = parsed.data;
-  const rounded = Math.round(hours * 10) / 10;
+  const rounded = Math.round(hours * 100) / 100;
 
   const result = await db.transaction(async tx => {
     // Upsert teammate_monthly_hours
@@ -70,9 +70,9 @@ export async function PUT(
         .from(reportCategories)
         .where(eq(reportCategories.reportId, report.id));
       const activeSum =
-        Math.round(cats.filter(c => c.isActive).reduce((s, c) => s + c.hours, 0) * 10) / 10;
+        Math.round(cats.filter(c => c.isActive).reduce((s, c) => s + c.hours, 0) * 100) / 100;
       const newStatus: 'To Do' | 'Done' =
-        Math.abs(activeSum - rounded) <= 0.05 ? 'Done' : 'To Do';
+        Math.abs(activeSum - rounded) <= 0.005 ? 'Done' : 'To Do';
       if (newStatus !== report.status) {
         await tx
           .update(reports)
