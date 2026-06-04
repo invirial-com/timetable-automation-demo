@@ -85,8 +85,12 @@ export async function POST(_req: Request, { params }: { params: Promise<{ report
     .where(eq(reportCategories.reportId, reportId));
 
   const jiraRows = cats.filter(c => c.source === 'jira_project');
+  const jiraActiveRows = jiraRows.filter(c => c.isActive);
   const nonJiraActive = cats.filter(c => c.source !== 'jira_project' && c.isActive);
-  const jiraHours = roundHours(jiraRows.reduce((sum, c) => sum + c.hours, 0));
+  // Only ACTIVE Jira rows count toward the total — a deactivated Jira row carries
+  // no hours in the report. Using all Jira rows here would shrink the gap and leave
+  // the non-Jira distribution short, surfacing as "[x]h remaining" in the editor.
+  const jiraHours = roundHours(jiraActiveRows.reduce((sum, c) => sum + c.hours, 0));
   const gapHours = roundHours(report.totalHours - jiraHours);
 
   if (gapHours < 0) {
@@ -113,7 +117,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ report
   try {
     result = await distribute({
       activeCategories: nonJiraActive.map(c => c.name),
-      jiraCategories: jiraRows.map(c => ({ name: c.name, hours: c.hours })),
+      jiraCategories: jiraActiveRows.map(c => ({ name: c.name, hours: c.hours })),
       totalMonthlyHours: report.totalHours,
       gapHours,
     });
@@ -146,34 +150,50 @@ export async function POST(_req: Request, { params }: { params: Promise<{ report
   // carries a fractional part. LLMs both miss the target sum and spread decimals
   // across every row; we want clean whole-hour categories with the leftover
   // fraction (e.g. the .15 of 160.15) landing on a single category.
+  //
+  // Every active category must also receive at least MIN_HOURS (a whole number, so
+  // it doesn't introduce a second fractional row) — flooring a small proportional
+  // share to 0 would otherwise starve a category the user activated on purpose.
   if (updates.length > 0) {
-    // If the LLM returned all zeros, fall back to an equal whole-hour split.
-    const rawSum = updates.reduce((s, u) => s + u.hours, 0);
-    if (rawSum <= 0.005) {
-      const base = Math.floor(gapHours / updates.length);
-      for (const u of updates) u.hours = base;
+    const MIN_HOURS = 1;
+    const wholeGap = Math.floor(gapHours);
+    // If we can't give everyone the whole-hour minimum, fall back to an equal split
+    // (best effort — the gap is simply too small for this many rows).
+    if (wholeGap < MIN_HOURS * updates.length) {
+      const each = roundHours(gapHours / updates.length);
+      for (const u of updates) u.hours = each;
+      const drift = roundHours(gapHours - updates.reduce((s, u) => s + u.hours, 0));
+      if (Math.abs(drift) > 0.005) updates[0].hours = roundHours(updates[0].hours + drift);
     } else {
-      // Scale to the target, then floor every row to a whole number.
-      const scale = gapHours / rawSum;
-      for (const u of updates) u.hours = Math.max(0, Math.floor(u.hours * scale));
-    }
+      // Work in whole hours first so only the final fractional remainder is non-whole.
+      // Reserve the minimum for every row, then distribute the whole-hour surplus by
+      // the LLM's ratios (equal split if the LLM returned all zeros).
+      const surplus = wholeGap - MIN_HOURS * updates.length;
+      const rawSum = updates.reduce((s, u) => s + u.hours, 0);
+      if (rawSum <= 0.005) {
+        const base = Math.floor(surplus / updates.length);
+        for (const u of updates) u.hours = MIN_HOURS + base;
+      } else {
+        const scale = surplus / rawSum;
+        for (const u of updates) u.hours = MIN_HOURS + Math.max(0, Math.floor(u.hours * scale));
+      }
 
-    // Order largest-first so extra whole hours go to the biggest rows and the
-    // single fractional remainder lands on the largest category.
-    updates.sort((a, b) => b.hours - a.hours);
+      // Order largest-first so extra whole hours go to the biggest rows and the
+      // single fractional remainder lands on the largest category (always well
+      // above MIN_HOURS, so this never re-zeros anyone).
+      updates.sort((a, b) => b.hours - a.hours);
 
-    // gapHours minus the floored whole-hour sum = whole hours still to hand out
-    // plus a fractional remainder.
-    let remainder = roundHours(gapHours - updates.reduce((s, u) => s + u.hours, 0));
-    let i = 0;
-    while (remainder >= 1 - 0.005 && updates.length > 0) {
-      updates[i % updates.length].hours += 1;
-      remainder = roundHours(remainder - 1);
-      i++;
-    }
-    // Whatever fraction is left goes entirely on the largest category.
-    if (remainder > 0.005) {
-      updates[0].hours = roundHours(updates[0].hours + remainder);
+      let remainder = roundHours(gapHours - updates.reduce((s, u) => s + u.hours, 0));
+      let i = 0;
+      while (remainder >= 1 - 0.005 && updates.length > 0) {
+        updates[i % updates.length].hours += 1;
+        remainder = roundHours(remainder - 1);
+        i++;
+      }
+      // Whatever fraction is left goes entirely on the largest category.
+      if (remainder > 0.005) {
+        updates[0].hours = roundHours(updates[0].hours + remainder);
+      }
     }
   }
 

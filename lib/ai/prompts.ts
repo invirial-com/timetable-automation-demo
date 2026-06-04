@@ -17,7 +17,7 @@ ${input.jiraCategories.map(cat => `- ${cat.name}: ${cat.hours}h`).join('\n')}
 Your task:
 1. Distribute the remaining ${input.gapHours}h across the target categories. High randomness.
 2. Use realistic ratios for an agency context (communication, education, investigation, research, etc.).
-3. Some categories can land at zero hours if they didn't consume time.
+3. Every target category must receive at least 0.5h — never assign zero to a target category.
 4. All values must be decimals with exactly one decimal place and the decimal part should always be 0 or 5 (e.g., 6.0, 7.5, 12.5).
 5. The sum of distributed hours must equal exactly ${input.gapHours}h.
 6. DO NOT modify the Jira project hours — only distribute across target categories.

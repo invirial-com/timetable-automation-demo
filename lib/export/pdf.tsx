@@ -294,26 +294,13 @@ export function ReportPdfDocument({ data }: { data: ReportPdfData }) {
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
           <Text style={styles.title}>{data.teammateName}</Text>
-          <Text style={styles.subtitle}>
-            {data.teamName} · {formatMonth(data.month)}
-          </Text>
+          <Text style={styles.subtitle}>{formatMonth(data.month)}</Text>
         </View>
 
         <View style={styles.metaRow}>
           <View>
             <Text style={styles.metaLabel}>Monthly hours</Text>
             <Text style={styles.metaValue}>{data.totalHours} hrs</Text>
-          </View>
-          <View>
-            <Text style={styles.metaLabel}>Status</Text>
-            <Text
-              style={[
-                styles.badge,
-                data.status === 'Done' ? styles.badgeDone : styles.badgeTodo,
-              ]}
-            >
-              {data.status}
-            </Text>
           </View>
         </View>
 

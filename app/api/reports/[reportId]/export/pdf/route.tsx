@@ -56,7 +56,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ reportId
     />
   );
 
-  const filename = `${safeSlug(report.teammateName)}-${report.month}.pdf`;
+  const filename = `timetable-${safeSlug(report.teammateName)}-${report.month}.pdf`;
 
   return new NextResponse(new Uint8Array(buffer), {
     status: 200,

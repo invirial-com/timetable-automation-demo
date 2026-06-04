@@ -58,31 +58,39 @@ function rebalance(
       : totalHours - jiraActiveSum - edited.hours;
   target = Math.max(0, roundHours(target));
 
+  // Distribute `target` across the balancing pool in WHOLE hours, concentrating the
+  // single fractional remainder on one category — mirrors the LLM distribute route
+  // so an edit/toggle produces clean whole-hour rows with at most one decimal row,
+  // instead of scattering decimals proportionally across every row.
   const currentSum = balancing.reduce((s, c) => s + c.hours, 0);
-  const newValues: Map<string, number> = new Map();
+  const pool = balancing.map(c => ({ id: c.id, hours: 0 }));
+  const wholeTarget = Math.floor(roundHours(target));
+
   if (currentSum > 0.005) {
-    balancing.forEach(c => newValues.set(c.id, roundHours((c.hours / currentSum) * target)));
+    const scale = wholeTarget / currentSum;
+    balancing.forEach((c, i) => {
+      pool[i].hours = Math.max(0, Math.floor(c.hours * scale));
+    });
   } else {
-    const each = roundHours(target / balancing.length);
-    balancing.forEach(c => newValues.set(c.id, each));
+    const base = Math.floor(wholeTarget / balancing.length);
+    pool.forEach(p => { p.hours = base; });
   }
 
-  // Correct rounding drift on the largest entry so the sum is exact.
-  const sumAfter = Array.from(newValues.values()).reduce((s, v) => s + v, 0);
-  const delta = roundHours(target - sumAfter);
-  if (Math.abs(delta) > 0.005) {
-    let largestId = balancing[0].id;
-    let largestHours = newValues.get(largestId) ?? 0;
-    for (const c of balancing) {
-      const h = newValues.get(c.id) ?? 0;
-      if (h > largestHours) {
-        largestHours = h;
-        largestId = c.id;
-      }
-    }
-    newValues.set(largestId, Math.max(0, roundHours(largestHours + delta)));
+  // Largest-first so leftover whole hours go to the biggest rows and the single
+  // fractional remainder lands on the largest category.
+  pool.sort((a, b) => b.hours - a.hours);
+  let remainder = roundHours(target - pool.reduce((s, p) => s + p.hours, 0));
+  let i = 0;
+  while (remainder >= 1 - 0.005 && pool.length > 0) {
+    pool[i % pool.length].hours += 1;
+    remainder = roundHours(remainder - 1);
+    i++;
+  }
+  if (remainder > 0.005 && pool.length > 0) {
+    pool[0].hours = roundHours(pool[0].hours + remainder);
   }
 
+  const newValues = new Map(pool.map(p => [p.id, p.hours]));
   return categories.map(c => (newValues.has(c.id) ? { ...c, hours: newValues.get(c.id)! } : c));
 }
 
