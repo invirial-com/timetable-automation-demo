@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
+const MAX_CATEGORY_NAME_LENGTH = 200;
+
 interface Category {
   id: string;
   name: string;
@@ -20,6 +22,8 @@ export function CategorySection({ teamId, categories }: CategorySectionProps) {
   const [newName, setNewName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
+  const [addError, setAddError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
   const [loading, setLoading] = useState(false);
   const [showDeleted, setShowDeleted] = useState(false);
@@ -31,29 +35,51 @@ export function CategorySection({ teamId, categories }: CategorySectionProps) {
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
-    if (!newName.trim()) return;
+    const name = newName.trim();
+    if (!name) return;
+    if (name.length > MAX_CATEGORY_NAME_LENGTH) {
+      setAddError(`Category name must be ${MAX_CATEGORY_NAME_LENGTH} characters or fewer.`);
+      return;
+    }
+    setAddError(null);
     setLoading(true);
-    await fetch(`/api/teams/${teamId}/categories`, {
+    const res = await fetch(`/api/teams/${teamId}/categories`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: newName.trim() }),
+      body: JSON.stringify({ name }),
     });
+    setLoading(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setAddError(data.error ?? 'Failed to add category.');
+      return;
+    }
     setNewName('');
     setAdding(false);
-    setLoading(false);
     router.refresh();
   }
 
   async function handleEdit(categoryId: string) {
-    if (!editName.trim()) return;
+    const name = editName.trim();
+    if (!name) return;
+    if (name.length > MAX_CATEGORY_NAME_LENGTH) {
+      setEditError(`Category name must be ${MAX_CATEGORY_NAME_LENGTH} characters or fewer.`);
+      return;
+    }
+    setEditError(null);
     setLoading(true);
-    await fetch(`/api/teams/${teamId}/categories/${categoryId}`, {
+    const res = await fetch(`/api/teams/${teamId}/categories/${categoryId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: editName.trim() }),
+      body: JSON.stringify({ name }),
     });
-    setEditingId(null);
     setLoading(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setEditError(data.error ?? 'Failed to rename category.');
+      return;
+    }
+    setEditingId(null);
     router.refresh();
   }
 
@@ -106,28 +132,33 @@ export function CategorySection({ teamId, categories }: CategorySectionProps) {
             {editingId === cat.id && !cat.deletedAt ? (
               <form
                 onSubmit={e => { e.preventDefault(); handleEdit(cat.id); }}
-                className="flex flex-1 gap-2"
+                className="flex flex-1 flex-col gap-1"
               >
-                <input
-                  autoFocus
-                  value={editName}
-                  onChange={e => setEditName(e.target.value)}
-                  className="flex-1 rounded-lg border border-gray-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="px-3 py-1 text-xs font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
-                >
-                  Save
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditingId(null)}
-                  className="px-3 py-1 text-xs font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
-                >
-                  Cancel
-                </button>
+                <div className="flex gap-2">
+                  <input
+                    autoFocus
+                    value={editName}
+                    onChange={e => { setEditName(e.target.value); setEditError(null); }}
+                    maxLength={MAX_CATEGORY_NAME_LENGTH}
+                    aria-invalid={!!editError}
+                    className={`flex-1 rounded-lg border px-2 py-1 text-sm focus:outline-none focus:ring-2 ${editError ? 'border-red-400 focus:ring-red-500' : 'border-gray-300 focus:ring-indigo-500'}`}
+                  />
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="px-3 py-1 text-xs font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setEditingId(null); setEditError(null); }}
+                    className="px-3 py-1 text-xs font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                {editError && <span className="px-1 text-xs text-red-600">{editError}</span>}
               </form>
             ) : (
               <>
@@ -172,28 +203,33 @@ export function CategorySection({ teamId, categories }: CategorySectionProps) {
 
         {adding && (
           <div className="px-4 py-3 border-t border-gray-100">
-            <form onSubmit={handleAdd} className="flex gap-2">
-              <input
-                autoFocus
-                value={newName}
-                onChange={e => setNewName(e.target.value)}
-                placeholder="Category name"
-                className="flex-1 rounded-lg border border-gray-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-              <button
-                type="submit"
-                disabled={loading || !newName.trim()}
-                className="px-3 py-1 text-xs font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
-              >
-                Add
-              </button>
-              <button
-                type="button"
-                onClick={() => { setAdding(false); setNewName(''); }}
-                className="px-3 py-1 text-xs font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
-              >
-                Cancel
-              </button>
+            <form onSubmit={handleAdd} className="flex flex-col gap-1">
+              <div className="flex gap-2">
+                <input
+                  autoFocus
+                  value={newName}
+                  onChange={e => { setNewName(e.target.value); setAddError(null); }}
+                  maxLength={MAX_CATEGORY_NAME_LENGTH}
+                  placeholder="Category name"
+                  aria-invalid={!!addError}
+                  className={`flex-1 rounded-lg border px-2 py-1 text-sm focus:outline-none focus:ring-2 ${addError ? 'border-red-400 focus:ring-red-500' : 'border-gray-300 focus:ring-indigo-500'}`}
+                />
+                <button
+                  type="submit"
+                  disabled={loading || !newName.trim()}
+                  className="px-3 py-1 text-xs font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  Add
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setAdding(false); setNewName(''); setAddError(null); }}
+                  className="px-3 py-1 text-xs font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
+                >
+                  Cancel
+                </button>
+              </div>
+              {addError && <span className="px-1 text-xs text-red-600">{addError}</span>}
             </form>
           </div>
         )}

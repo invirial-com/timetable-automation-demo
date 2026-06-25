@@ -14,8 +14,17 @@ const bulkUpdateSchema = z.object({
   ),
 });
 
+const MAX_CATEGORY_NAME_LENGTH = 200;
+
 const addCustomSchema = z.object({
-  name: z.string().min(1).max(100),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Category name is required.')
+    .max(
+      MAX_CATEGORY_NAME_LENGTH,
+      `Category name must be ${MAX_CATEGORY_NAME_LENGTH} characters or fewer.`
+    ),
 });
 
 export async function PUT(req: Request, { params }: { params: Promise<{ reportId: string }> }) {
@@ -37,7 +46,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ reportI
   const { reportId } = await params;
   const body = await req.json();
   const parsed = addCustomSchema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid input' }, { status: 400 });
+  if (!parsed.success)
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? 'Invalid input', code: 'invalid_input' },
+      { status: 400 }
+    );
 
   const cat = await addCustomCategory(reportId, parsed.data.name);
   return NextResponse.json(cat, { status: 201 });

@@ -6,6 +6,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
 type Source = 'team_default' | 'custom' | 'jira_project';
 
+const MAX_CATEGORY_NAME_LENGTH = 200;
+
 interface Category {
   id: string;
   name: string;
@@ -119,6 +121,7 @@ export function ReportEditor({
   const [status, setStatus] = useState(initialStatus);
   const [addingCustom, setAddingCustom] = useState(false);
   const [newCatName, setNewCatName] = useState('');
+  const [addCustomError, setAddCustomError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveLabel, setSaveLabel] = useState<'Save' | 'Saved!' | 'Saving…'>('Save');
   const [jiraLoading, setJiraLoading] = useState(false);
@@ -247,14 +250,26 @@ export function ReportEditor({
 
   async function handleAddCustom(e: React.FormEvent) {
     e.preventDefault();
-    if (!newCatName.trim()) return;
+    const name = newCatName.trim();
+    if (!name) return;
+    if (name.length > MAX_CATEGORY_NAME_LENGTH) {
+      setAddCustomError(
+        `Category name must be ${MAX_CATEGORY_NAME_LENGTH} characters or fewer.`
+      );
+      return;
+    }
+    setAddCustomError(null);
     const res = await fetch(`/api/reports/${reportId}/categories`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: newCatName.trim() }),
+      body: JSON.stringify({ name }),
     });
-    const cat = await res.json();
-    setCategories(prev => [...prev, cat]);
+    const data = await res.json();
+    if (!res.ok) {
+      setAddCustomError(data.error ?? 'Failed to add category.');
+      return;
+    }
+    setCategories(prev => [...prev, data]);
     setNewCatName('');
     setAddingCustom(false);
   }
@@ -722,28 +737,38 @@ export function ReportEditor({
         {/* Add custom category */}
         <div className="px-5 py-3 border-t border-gray-100">
           {addingCustom ? (
-            <form onSubmit={handleAddCustom} className="flex items-center gap-2">
-              <input
-                autoFocus
-                value={newCatName}
-                onChange={e => setNewCatName(e.target.value)}
-                placeholder="Category name"
-                className="flex-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-              <button
-                type="submit"
-                disabled={!newCatName.trim()}
-                className="px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
-              >
-                Add
-              </button>
-              <button
-                type="button"
-                onClick={() => { setAddingCustom(false); setNewCatName(''); }}
-                className="px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
-              >
-                Cancel
-              </button>
+            <form onSubmit={handleAddCustom} className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <input
+                  autoFocus
+                  value={newCatName}
+                  onChange={e => { setNewCatName(e.target.value); setAddCustomError(null); }}
+                  maxLength={MAX_CATEGORY_NAME_LENGTH}
+                  placeholder="Category name"
+                  aria-invalid={!!addCustomError}
+                  className={`flex-1 rounded-lg border px-3 py-1.5 text-sm focus:outline-none focus:ring-2 ${addCustomError ? 'border-red-400 focus:ring-red-500' : 'border-gray-300 focus:ring-indigo-500'}`}
+                />
+                <button
+                  type="submit"
+                  disabled={!newCatName.trim()}
+                  className="px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  Add
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setAddingCustom(false); setNewCatName(''); setAddCustomError(null); }}
+                  className="px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
+                >
+                  Cancel
+                </button>
+              </div>
+              <div className="flex items-center justify-between px-1">
+                <span className="text-xs text-red-600">{addCustomError ?? ''}</span>
+                <span className={`text-xs ${newCatName.length >= MAX_CATEGORY_NAME_LENGTH ? 'text-red-600' : 'text-gray-400'}`}>
+                  {newCatName.length}/{MAX_CATEGORY_NAME_LENGTH}
+                </span>
+              </div>
             </form>
           ) : (
             <button
