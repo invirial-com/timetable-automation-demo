@@ -70,7 +70,7 @@ export function CategorySection({ teamId, categories }: CategorySectionProps) {
   }
 
   return (
-    <section>
+    <section className="flex flex-col h-full min-h-0">
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-base font-semibold text-gray-900">Categories</h2>
         <div className="flex items-center gap-4">
@@ -96,7 +96,8 @@ export function CategorySection({ teamId, categories }: CategorySectionProps) {
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
+      <div className="bg-white rounded-xl border border-gray-200 flex-1 min-h-0 flex flex-col">
+        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-gray-100">
         {visibleCategories.map(cat => (
           <div
             key={cat.id}
@@ -167,9 +168,10 @@ export function CategorySection({ teamId, categories }: CategorySectionProps) {
             )}
           </div>
         ))}
+        </div>
 
         {adding && (
-          <div className="px-4 py-3">
+          <div className="px-4 py-3 border-t border-gray-100">
             <form onSubmit={handleAdd} className="flex gap-2">
               <input
                 autoFocus

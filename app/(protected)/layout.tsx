@@ -12,7 +12,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex h-screen">
       <AppNav user={session.user} />
       <main className="flex-1 p-8 bg-gray-50 overflow-auto">{children}</main>
     </div>

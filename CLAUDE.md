@@ -103,7 +103,8 @@ app/                          # Next.js App Router pages
     ├── auth/[...nextauth]/   # NextAuth handler
     ├── teams/                # Teams + categories CRUD
     ├── teammates/            # Teammate updates
-    └── reports/              # Report generation + export (Phase 4+)
+    ├── reports/              # Report generation + export (Phase 4+)
+    └── version/              # Public app version endpoint (no auth)
 
 lib/
 ├── db/
@@ -132,6 +133,18 @@ components/
 
 proxy.ts                      # Route protection (Next.js 16: was middleware.ts)
 ```
+
+---
+
+## Version Endpoint
+
+`GET /api/version` — public, unauthenticated (not in the `proxy.ts` matcher). Returns the app's semantic version:
+
+```json
+{ "version": "1.0.0" }
+```
+
+The version string lives as the exported `APP_VERSION` constant in `app/api/version/route.ts`. Bump it there on release.
 
 ---
 

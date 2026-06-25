@@ -16,7 +16,7 @@ export default async function TeamDetailPage({ params }: Props) {
   if (!team) notFound();
 
   return (
-    <div className="max-w-2xl">
+    <div className="h-full flex flex-col">
       <Link
         href="/teams"
         className="text-sm text-gray-400 hover:text-gray-600 transition-colors mb-4 inline-block"
@@ -26,9 +26,9 @@ export default async function TeamDetailPage({ params }: Props) {
 
       <TeamDetailHeader team={team} />
 
-      <div className="mt-8 space-y-8">
-        <CategorySection teamId={team.id} categories={team.categories} />
+      <div className="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch flex-1 min-h-0">
         <TeammateSection teamId={team.id} teammates={team.teammates} />
+        <CategorySection teamId={team.id} categories={team.categories} />
       </div>
     </div>
   );
