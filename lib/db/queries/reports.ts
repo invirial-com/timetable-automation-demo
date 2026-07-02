@@ -37,7 +37,7 @@ export async function getDashboardRows(month: string) {
       )
     )
     .where(and(isNull(teammates.deletedAt), eq(teammates.isActive, true)))
-    .orderBy(teams.name, teammates.firstName, teammates.lastName);
+    .orderBy(teammates.firstName, teammates.lastName);
 
   return rows.map(r => ({
     ...r,

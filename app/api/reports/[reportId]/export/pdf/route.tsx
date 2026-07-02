@@ -24,8 +24,19 @@ export async function GET(req: Request, { params }: { params: Promise<{ reportId
   const { reportId } = await params;
   const showSourceParam = new URL(req.url).searchParams.get('showSource');
   const showSource = showSourceParam === '1' || showSourceParam === 'true';
-  const report = await db.query.reports.findFirst({ where: eq(reports.id, reportId) });
+  const report = await db.query.reports.findFirst({
+    where: eq(reports.id, reportId),
+    with: { teammate: { with: { team: true } } },
+  });
   if (!report) return NextResponse.json({ error: 'Report not found' }, { status: 404 });
+
+  // Prefer the teammate's current name/team over the creation-time snapshot so
+  // renames are reflected in the PDF and filename. Fall back to the snapshot if
+  // the teammate was deleted.
+  const teammateName = report.teammate
+    ? `${report.teammate.firstName} ${report.teammate.lastName}`
+    : report.teammateName;
+  const teamName = report.teammate?.team?.name ?? report.teamName;
 
   const cats = await db
     .select()
@@ -44,8 +55,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ reportId
   const buffer = await renderToBuffer(
     <ReportPdfDocument
       data={{
-        teammateName: report.teammateName,
-        teamName: report.teamName,
+        teammateName,
+        teamName,
         month: report.month,
         totalHours: report.totalHours,
         status: report.status,
@@ -56,7 +67,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ reportId
     />
   );
 
-  const filename = `timetable-${safeSlug(report.teammateName)}-${report.month}.pdf`;
+  const filename = `timetable-${safeSlug(teammateName)}-${report.month}.pdf`;
 
   return new NextResponse(new Uint8Array(buffer), {
     status: 200,

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.0.2';
 
 // Public, unauthenticated endpoint — proxy.ts does not guard /api/version.
 export function GET() {
