@@ -2,12 +2,18 @@ import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
 import { DistributionInput, DistributionOutput, LLMDistributor } from '../types';
 import { createDistributionPrompt } from '../prompts';
 
-const client = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
+// Lazily construct the client so importing this module doesn't touch the API
+// key — Next.js imports route modules at build time, where no env is present.
+let client: GoogleGenerativeAI | null = null;
+function getClient(): GoogleGenerativeAI {
+  if (!client) client = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
+  return client;
+}
 
 export const geminiDistributor: LLMDistributor = {
   async distribute(input: DistributionInput): Promise<DistributionOutput> {
     const prompt = createDistributionPrompt(input);
-    const model = client.getGenerativeModel({
+    const model = getClient().getGenerativeModel({
       model: 'gemini-2.5-flash',
       generationConfig: {
         temperature: 0,

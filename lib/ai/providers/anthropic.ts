@@ -3,9 +3,13 @@ import type { Tool } from '@anthropic-ai/sdk/resources/messages';
 import { DistributionInput, DistributionOutput, LLMDistributor } from '../types';
 import { createDistributionPrompt } from '../prompts';
 
-const client = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY || '',
-});
+// Lazily construct the client so importing this module doesn't touch the API
+// key — Next.js imports route modules at build time, where no env is present.
+let client: Anthropic | null = null;
+function getClient(): Anthropic {
+  if (!client) client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY || '' });
+  return client;
+}
 
 const submitTool: Tool = {
   name: 'submit_distribution',
@@ -34,7 +38,7 @@ export const anthropicDistributor: LLMDistributor = {
   async distribute(input: DistributionInput): Promise<DistributionOutput> {
     const prompt = createDistributionPrompt(input);
 
-    const message = await client.messages.create({
+    const message = await getClient().messages.create({
       model: 'claude-sonnet-4-6',
       max_tokens: 1024,
       temperature: 0,

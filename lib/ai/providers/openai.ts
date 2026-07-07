@@ -2,15 +2,19 @@ import OpenAI from 'openai';
 import { DistributionInput, DistributionOutput, LLMDistributor } from '../types';
 import { createDistributionPrompt } from '../prompts';
 
-const client = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY || '',
-});
+// Lazily construct the client so importing this module doesn't touch the API
+// key — Next.js imports route modules at build time, where no env is present.
+let client: OpenAI | null = null;
+function getClient(): OpenAI {
+  if (!client) client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY || '' });
+  return client;
+}
 
 export const openaiDistributor: LLMDistributor = {
   async distribute(input: DistributionInput): Promise<DistributionOutput> {
     const prompt = createDistributionPrompt(input);
 
-    const response = await client.chat.completions.create({
+    const response = await getClient().chat.completions.create({
       model: 'gpt-4o',
       max_tokens: 500,
       temperature: 0,
