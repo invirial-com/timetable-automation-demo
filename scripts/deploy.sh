@@ -27,8 +27,12 @@ if [[ "${1:-}" != "--no-pull" ]]; then
   git reset --hard "origin/$BRANCH"
 fi
 
-echo "→ building app image"
+echo "→ building app + migrator images"
+# Build both: the migrator is under the `tools` profile, so it isn't rebuilt
+# implicitly. Without this, `run --rm migrator` uses a stale image and silently
+# skips new migration files.
 $COMPOSE build app
+$COMPOSE build migrator
 
 echo "→ ensuring db is up"
 $COMPOSE up -d db
