@@ -196,10 +196,3 @@ export const reportCategoriesRelations = relations(reportCategories, ({ one }) =
     references: [teamCategories.id],
   }),
 }));
-
-// Throwaway table used to verify the prod migration flow end-to-end. Safe to drop.
-export const test = pgTable('test', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name'),
-  createdAt: timestamp('created_at').notNull().defaultNow(),
-});
