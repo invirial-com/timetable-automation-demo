@@ -43,6 +43,13 @@
       "when": 1780376567176,
       "tag": "0005_pretty_screwball",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1783432095681,
+      "tag": "0006_fixed_franklin_storm",
+      "breakpoints": true
     }
   ]
 }
