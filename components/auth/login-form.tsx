@@ -3,6 +3,7 @@
 import { signIn } from 'next-auth/react';
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { EmailInput, INVIRIAL_ONLY } from '@/components/auth/email-input';
 import { emailFromLocalpart, ALLOWED_DOMAIN } from '@/lib/auth/email';
 
@@ -162,9 +163,14 @@ export function LoginForm() {
         {domainHint && <p className="mt-1 text-xs text-amber-600">{domainHint}</p>}
       </div>
       <div>
-        <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1.5">
-          Password
-        </label>
+        <div className="flex items-center justify-between mb-1.5">
+          <label htmlFor="password" className="block text-sm font-medium text-gray-700">
+            Password
+          </label>
+          <Link href="/forgot-password" className="text-xs text-indigo-600 hover:underline">
+            Forgot password?
+          </Link>
+        </div>
         <div className="relative">
           <input
             id="password"
