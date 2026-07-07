@@ -42,6 +42,13 @@ export async function markEmailVerified(userId: string): Promise<void> {
     .where(eq(users.id, userId));
 }
 
+export async function updateUserPassword(userId: string, passwordHash: string): Promise<void> {
+  await db
+    .update(users)
+    .set({ passwordHash, updatedAt: new Date() })
+    .where(eq(users.id, userId));
+}
+
 export async function recordLogin(userId: string): Promise<void> {
   await db
     .update(users)

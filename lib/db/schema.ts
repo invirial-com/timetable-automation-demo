@@ -64,6 +64,18 @@ export const authOtps = pgTable('auth_otps', {
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 
+// Auth: Password reset tokens (magic link — one active token per request)
+export const passwordResets = pgTable('password_resets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  expiresAt: timestamp('expires_at').notNull(),
+  consumedAt: timestamp('consumed_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
 // Teams table
 export const teams = pgTable('teams', {
   id: uuid('id').primaryKey().defaultRandom(),

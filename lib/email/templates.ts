@@ -41,6 +41,25 @@ export function otpEmail({
   return { subject, text, html };
 }
 
+export function passwordResetEmail({
+  resetUrl,
+  ttlMinutes,
+}: {
+  resetUrl: string;
+  ttlMinutes: number;
+}) {
+  const subject = 'Reset your TimeTable password';
+  const text = `Someone requested a password reset for your TimeTable account.\n\nOpen this link to choose a new password:\n${resetUrl}\n\nThis link expires in ${ttlMinutes} minutes.\n\nIf you did not request this, you can ignore this email — your password will not change.`;
+  const html = `<!doctype html><html><body style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#111;line-height:1.5">
+  <p>Someone requested a password reset for your TimeTable account.</p>
+  <p><a href="${escapeHtml(resetUrl)}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:600">Choose a new password</a></p>
+  <p style="color:#6b7280;font-size:13px">Or open this URL: ${escapeHtml(resetUrl)}</p>
+  <p style="color:#6b7280;font-size:13px">This link expires in ${ttlMinutes} minutes.</p>
+  <p style="color:#6b7280;font-size:13px">If you did not request this, you can ignore this email — your password will not change.</p>
+  </body></html>`;
+  return { subject, text, html };
+}
+
 export function inviteEmail({
   invitedByName,
   signupUrl,
