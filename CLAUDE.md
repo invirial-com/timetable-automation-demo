@@ -78,7 +78,7 @@ Decided 2026-05-14, after the email/password + invitation auth flow and PDF expo
 | Framework | Next.js 16 (App Router) + TypeScript |
 | Styling | Tailwind CSS v4 |
 | Forms | React Hook Form + Zod |
-| Database | Postgres (Docker locally, Vercel in prod) |
+| Database | Postgres (Docker — locally and self-hosted in prod on Hetzner) |
 | ORM | Drizzle ORM |
 | Auth | NextAuth v4 (credentials in local, Google SSO in prod) |
 | LLM | Multi-provider: Anthropic / OpenAI / Gemini |
@@ -289,24 +289,24 @@ npm run db:migrate
 npx drizzle-kit studio
 ```
 
-**Production migrations (Vercel deploys do NOT run them automatically):**
+**Production migrations (self-hosted on Hetzner — deploys do NOT run them automatically):**
 
-1. Create `.env.production` locally (gitignored) with the **direct** (non-pooled) `DATABASE_URL` for the prod DB. PgBouncer / transaction-pooled URLs break `drizzle-kit migrate`.
-2. Generate + commit migrations:
+Prod runs via Docker Compose on the Hetzner box (`docker-compose.prod.yml`), with a self-hosted Postgres `db` container and host Nginx terminating TLS. Migrations run as a one-off `migrator` container, kept out of app startup so a bad migration can't crash-loop the app.
+
+1. Generate + commit migrations from the schema:
 
    ```bash
    npx drizzle-kit generate
    git add drizzle/ && git commit -m "..."
    ```
 
-3. Run migrations against prod **before** pushing the code that depends on them:
+2. On the server, deploy (pulls, builds, migrates, restarts):
 
    ```bash
-   npm run db:migrate:prod
+   cd /opt/timetable && ./scripts/deploy.sh
    ```
 
-   The script prints the redacted URL and waits for you to type `migrate` to confirm. Override the file with `ENV_FILE=.env.staging npm run db:migrate:prod` if you have multiple environments.
-4. Push the code so Vercel picks it up.
+   `deploy.sh` runs `docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrator`, which invokes `npm run db:migrate` against the local `db` container. Only missing migrations are applied.
 
 ### Seed Data
 ```bash
@@ -318,6 +318,27 @@ npx tsx scripts/seed.ts
 ```bash
 npm test
 ```
+
+---
+
+## Production Deployment (Hetzner)
+
+Prod is self-hosted on a Hetzner box (Ubuntu). Stack: **Postgres + Next.js app in Docker Compose**, **host Nginx** reverse-proxying `timetable.invirial.com` → the app on `127.0.0.1:3000`, TLS via certbot. App and DB bind to loopback only; migrations run as a separate one-off `migrator` container.
+
+**Full runbook lives in `DEPLOY.md`** — split into one-off provisioning (box setup, DNS, Neon→local data migration, Nginx, TLS, backups) and the per-release deploy.
+
+**Repo artifacts:**
+- `Dockerfile` — multi-stage. `runner` = lean standalone app (`output: 'standalone'` in `next.config.ts`); `migrator` = full deps for `drizzle-kit`/`tsx` one-offs.
+- `docker-compose.prod.yml` — `db` (postgres:16-alpine, `pgdata` volume, `127.0.0.1:5432`), `app` (`127.0.0.1:3000`), `migrator` (under the `tools` profile).
+- `.env.production.example` — copy to `.env.production` **on the server** (gitignored). Feeds both compose interpolation (`POSTGRES_*`) and the app container, so always run compose with `--env-file .env.production`.
+- `scripts/deploy.sh` — the per-release command: sync to `origin/prod` (hard reset) → build → migrate → restart → health-check `/api/version`.
+
+**Prod deploys from the `prod` branch** (a deployment pointer; `main` is promoted to it). Release = promote, then deploy:
+```bash
+git push origin main:prod            # promote (from your machine)
+cd /opt/timetable && ./scripts/deploy.sh   # deploy (on the box)
+```
+The box is hard-reset to `origin/prod` each deploy — don't edit files there; `.env.production` (untracked) is left alone.
 
 ---
 

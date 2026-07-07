@@ -34,7 +34,7 @@ Sign in at `/login` with the email/password you just created. After the initial 
 | --- | --- |
 | Framework | Next.js 16 (App Router) + TypeScript |
 | Styling | Tailwind CSS v4 |
-| Database | Postgres via Docker (local) / Vercel Postgres (prod) |
+| Database | Postgres via Docker (local & self-hosted in prod on Hetzner) |
 | ORM | Drizzle ORM |
 | Auth | NextAuth v4 — email/password OTP + invitations (Google SSO descoped from v1) |
 | LLM | Anthropic / OpenAI / Gemini (switch via `LLM_PROVIDER` env var) |
@@ -69,6 +69,10 @@ MOCK_INTEGRATIONS=false         # Jira is real-only; other integrations honor th
 ```
 
 See `.env.local.example` for the full list.
+
+## Deployment
+
+Production is self-hosted on Hetzner (Docker Compose + host Nginx). See **`DEPLOY.md`** — split into one-off provisioning and the per-release deploy command (`./scripts/deploy.sh`).
 
 ## Docs
 

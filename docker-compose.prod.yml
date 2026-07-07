@@ -1,0 +1,59 @@
+# Production stack for the Hetzner box.
+#   docker compose -f docker-compose.prod.yml up -d            # start db + app
+#   docker compose -f docker-compose.prod.yml run --rm migrator # run pending migrations
+#   docker compose -f docker-compose.prod.yml build app         # rebuild after git pull
+#
+# Reads secrets/config from .env.production (gitignored — see .env.production.example).
+# The app is published only on 127.0.0.1 so the host Nginx is the sole entrypoint.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Bind to loopback only so `psql`/pg_dump work from the host, but the DB
+    # is never exposed publicly. Comment this out to keep it internal-only.
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      target: runner
+    image: timetable-app
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  # One-off migration/seed runner. Not started by `up`; invoke explicitly:
+  #   docker compose -f docker-compose.prod.yml run --rm migrator
+  #   docker compose -f docker-compose.prod.yml run --rm migrator npx tsx scripts/create-user.ts you@invirial.com "You" 'pw'
+  migrator:
+    build:
+      context: .
+      target: migrator
+    image: timetable-migrator
+    profiles: ["tools"]
+    env_file:
+      - .env.production
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
