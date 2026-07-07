@@ -329,7 +329,7 @@ Prod is self-hosted on a Hetzner box (Ubuntu). Stack: **Postgres + Next.js app i
 
 **Repo artifacts:**
 - `Dockerfile` — multi-stage. `runner` = lean standalone app (`output: 'standalone'` in `next.config.ts`); `migrator` = full deps for `drizzle-kit`/`tsx` one-offs.
-- `docker-compose.prod.yml` — `db` (postgres:16-alpine, `pgdata` volume, `127.0.0.1:5432`), `app` (`127.0.0.1:3000`), `migrator` (under the `tools` profile).
+- `docker-compose.prod.yml` — `db` (postgres:17-alpine, `pgdata` volume, `127.0.0.1:5432`), `app` (`127.0.0.1:3000`), `migrator` (under the `tools` profile).
 - `.env.production.example` — copy to `.env.production` **on the server** (gitignored). Feeds both compose interpolation (`POSTGRES_*`) and the app container, so always run compose with `--env-file .env.production`.
 - `scripts/deploy.sh` — the per-release command: sync to `origin/prod` (hard reset) → build → migrate → restart → health-check `/api/version`.
 
